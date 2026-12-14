@@ -1,12 +1,12 @@
 # Roadmap
 
-Where Leyline is going, in the order we expect to get there. Dates are intentionally absent: we ship when it works.
+What we plan to do, in the order we expect to do it. There are no dates. We ship when it works.
 
 ## Now: early preview (0.x)
 
 - [x] Native launcher with library, artwork, Play and Quit
-- [x] `leyline` CLI as the single launch path
-- [x] Ten Wine patches: Game Mode, frame-rate cap, scrolling, fonts, shader fixes
+- [x] The `leyline` command as the single launch path
+- [x] Ten Wine patches: Game Mode, frame cap, scrolling, fonts, shader fixes
 - [x] One game rated Playable on D3DMetal
 - [ ] A published, reproducible Wine runtime you can download
 - [ ] Create a bottle from inside the app
@@ -14,15 +14,15 @@ Where Leyline is going, in the order we expect to get there. Dates are intention
 ## Next
 
 - Notarized, signed releases
-- Bottle management: create, duplicate, remove, install a program into one
-- More games tested and rated, with a public compatibility list built from reports
-- Per-game launch profiles and an easier way to share them
-- An in-app way to import the Game Porting Toolkit
+- Bottle management: create, duplicate, remove, install into one
+- More games tested and rated, with a public list built from your reports
+- Per-game launch profiles that are easy to share
+- Importing the Game Porting Toolkit from inside the app
 
 ## Later
 
-- Other graphics backends beside D3DMetal and wined3d, such as DXMT and DXVK
-- Upstreaming the patches that suit Wine itself
+- More graphics backends beside D3DMetal and wined3d, such as DXMT and DXVK
+- Sending the patches that suit Wine itself upstream
 
 ## Not planned
 

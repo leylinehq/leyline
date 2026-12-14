@@ -1,21 +1,21 @@
 # Install Leyline
 
-Leyline is an early preview. This page gets you from nothing to a running game, and says plainly where you still have to do some work yourself.
+Leyline is an early preview. This page takes you from nothing to a running game, and says where you still have to do some work yourself.
 
 ## What you need
 
 | You need | Why |
 |---|---|
-| A Mac with Apple silicon, macOS 15 or later | The launcher uses current SwiftUI. |
+| A Mac with Apple Silicon, on macOS 15 or later | The launcher uses current SwiftUI. |
 | Rosetta 2 | The Wine runtime is x86_64. Install it with `softwareupdate --install-rosetta --agree-to-license`. |
-| A Leyline Wine runtime | Not distributed yet. [Build it](BUILDING.md); it is scripted. |
-| Apple's Game Porting Toolkit (optional) | Provides D3DMetal, the fastest graphics backend. Leyline can't ship it. |
-| A Wine bottle with your game installed in it | See [Create a bottle](#create-a-bottle). |
+| A Leyline Wine runtime | Not published yet. [Build it](BUILDING.md); it's scripted. |
+| Apple's Game Porting Toolkit (optional) | It provides D3DMetal, the fastest graphics backend. We can't ship it. |
+| A Wine bottle with your game in it | See [Create a bottle](#create-a-bottle). |
 
 ## Get the app
 
 1. Download `Leyline-<version>.zip` from the [latest release](https://github.com/leylinehq/leyline/releases/latest).
-2. Check the download against `SHA256SUMS` from the same release:
+2. Check it against `SHA256SUMS` from the same release:
 
    ```sh
    shasum -a 256 -c SHA256SUMS
@@ -25,30 +25,28 @@ Leyline is an early preview. This page gets you from nothing to a running game, 
 
 ### First launch
 
-The app is ad-hoc signed and not notarized, so macOS blocks the first launch. Control-click **Leyline.app**, choose **Open**, and confirm. You only do this once.
+The app is ad-hoc signed, not notarized, so macOS blocks the first launch. Control-click **Leyline.app**, choose **Open**, and confirm. You only do this once.
 
-If macOS still refuses, you can remove the quarantine flag yourself. Only do this for a download you have verified above:
+If macOS still refuses, you can remove the quarantine flag. Do this only for a download you've checked above:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/Leyline.app
 ```
 
-## Point Leyline at your runtime and D3DMetal
+## Point Leyline at your runtime
 
-Open **Leyline → Settings** (⌘,):
+Open **Leyline → Settings** (⌘,) and set two things:
 
-- **Wine runtime**: the folder that contains `bin/wine`, for example the `install` folder from [BUILDING.md](BUILDING.md).
-- **D3DMetal**: the Game Porting Toolkit folder that contains `external/libd3dshared.dylib` and `wine/`.
+- **Wine runtime:** the folder that contains `bin/wine`, such as the `install` folder from [BUILDING.md](BUILDING.md).
+- **D3DMetal:** the Game Porting Toolkit folder that contains `external/libd3dshared.dylib` and `wine/`.
 
-The footer of the sidebar shows when both are ready. D3DMetal is optional: without it, set a game's backend to **wined3d**, which needs nothing extra but is slower.
+The sidebar footer shows when both are ready. D3DMetal is optional. Without it, set a game's backend to **wined3d**, which needs nothing extra but runs slower.
 
-### Getting the Game Porting Toolkit
-
-Download it from [Apple's developer site](https://developer.apple.com/games/game-porting-toolkit/). Leyline only reads it from where you put it. It is never copied into the app or this repository.
+**Getting the toolkit:** download it from [Apple's developer site](https://developer.apple.com/games/game-porting-toolkit/). Leyline reads it from where you put it and never copies it into the app or this repository.
 
 ## Create a bottle
 
-A bottle is a folder that holds a Windows `C:` drive (`drive_c`) and a registry (`system.reg`). Create one with your runtime:
+A bottle is a folder with a Windows `C:` drive (`drive_c`) and a registry (`system.reg`). Make one with your runtime:
 
 ```sh
 WINEPREFIX="$HOME/Leyline/Bottles/default" /path/to/runtime/bin/wine wineboot --init
@@ -66,16 +64,16 @@ WINEPREFIX="$HOME/Leyline/Bottles/default" /path/to/runtime/bin/wine /path/to/se
 2. Click **Choose…** and pick the game's `.exe` inside the bottle.
 3. Check the name and press **Add Game**.
 
-If you pick an `.exe` that isn't in a bottle yet, the sheet offers **Copy into a Bottle…**. It copies that single file into the bottle you choose. A program that needs other files next to it has to be copied with its folder by hand.
+If the `.exe` isn't in a bottle yet, the sheet offers **Copy into a Bottle…**. That copies the one file into the bottle you pick. If the program needs other files beside it, copy its whole folder by hand.
 
-Press **Play** (⌘↩). The game's page has its settings: frame-rate cap, Game Mode, graphics backend and more. They save as you change them.
+Press **Play** (⌘↩). The game's page holds its settings: frame cap, Game Mode, graphics backend and more. They save as you change them.
 
-## Voice chat and the microphone
+## Voice chat
 
-Games with voice chat open the microphone, and macOS asks for your permission the first time. Allow **Leyline** in **System Settings → Privacy & Security → Microphone** to use voice chat. You can change it there later.
+Games with voice chat open your microphone, and macOS asks permission the first time. To change it later, go to **System Settings → Privacy & Security → Microphone** and allow **Leyline**.
 
-Leyline declares microphone access in its `Info.plist` for a reason: without it, macOS aborts a game the moment it opens the microphone, and under Wine that shows up as a freeze.
+Leyline declares microphone access on purpose. Without that, macOS stops a game the moment it opens the microphone, and under Wine that looks like a freeze.
 
 ## Uninstall
 
-Delete `Leyline.app`. Your games and settings are plain files in `~/Library/Application Support/Leyline`, logs are in `~/Library/Logs/Leyline`, and artwork is cached in `~/Library/Caches/org.leyline.Leyline`. Delete those too for a clean slate. Your bottles are untouched.
+Delete `Leyline.app`. Your games and settings are plain files in `~/Library/Application Support/Leyline`, logs are in `~/Library/Logs/Leyline`, and artwork is cached in `~/Library/Caches/org.leyline.Leyline`. Delete those too for a clean slate. Your bottles aren't touched.

@@ -3,157 +3,408 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Leyline: every game finds its way</title>
-  <meta name="description" content="Open-source Windows game layer for Apple Silicon Macs. A native launcher, a tuned build of Wine, and the patches that connect them.">
+  <title>Leyline: Windows games on your Mac</title>
+  <meta name="description" content="Leyline runs Windows games on Apple Silicon Macs. A native launcher, a tuned build of Wine and ten small patches. Free and open source.">
+  <link rel="canonical" href="https://leylinehq.github.io/leyline/">
   <meta name="color-scheme" content="dark light">
-  <link rel="icon" type="image/png" href="favicon.png">
-  <link rel="stylesheet" href="tokens.css">
-  <link rel="stylesheet" href="style.css">
+  <meta name="theme-color" content="#17151a" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f4f1ec" media="(prefers-color-scheme: light)">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" href="fonts/SpaceGrotesk-700-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/Manrope-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="img/library.webp" as="image" type="image/webp" fetchpriority="high">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Leyline: every game finds its way">
-  <meta property="og:description" content="Open-source Windows game layer for Apple Silicon Macs.">
+  <meta property="og:site_name" content="Leyline">
+  <meta property="og:title" content="Leyline: Windows games on your Mac">
+  <meta property="og:description" content="A native launcher, a tuned Wine and ten small patches. Free and open source.">
   <meta property="og:url" content="https://leylinehq.github.io/leyline/">
   <meta property="og:image" content="https://leylinehq.github.io/leyline/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Leyline: every game finds its way.">
   <meta name="twitter:card" content="summary_large_image">
+  <script>document.documentElement.classList.add("js");try{var t=localStorage.getItem("leyline-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Leyline","applicationCategory":"GameApplication","operatingSystem":"macOS 15 or later, Apple Silicon","license":"https://www.gnu.org/licenses/gpl-3.0.html","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"url":"https://leylinehq.github.io/leyline/","codeRepository":"https://github.com/leylinehq/leyline"}
+  </script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
-  <header class="site">
+  <header class="site" id="top">
     <div class="wrap">
-      <a class="brand" href="#top" aria-label="Leyline home">
+      <a class="brand" href="#top" aria-label="Leyline, back to top">
         <img class="on-dark" src="wordmark-on-dark.svg" alt="leyline" width="91" height="28">
-        <img class="on-light" src="wordmark-on-light.svg" alt="leyline" width="91" height="28">
+        <img class="on-light" src="wordmark-on-light.svg" alt="" width="91" height="28">
       </a>
       <nav aria-label="Main">
-        <ul>
-          <li><a href="#features">Features</a></li>
-          <li><a href="#how">How it works</a></li>
-          <li><a href="#compatibility">Compatibility</a></li>
-          <li><a href="https://github.com/leylinehq/leyline/tree/main/docs">Docs</a></li>
-          <li><a class="cta" href="https://github.com/leylinehq/leyline/releases/latest">Download</a></li>
+        <ul class="links">
+          <li><a class="link" href="#how">How it works</a></li>
+          <li><a class="link" href="#compatibility">Compatibility</a></li>
+          <li><a class="link" href="#faq">FAQ</a></li>
+          <li><a class="link" href="https://github.com/leylinehq/leyline/tree/main/docs">Docs</a></li>
         </ul>
+        <button class="theme" type="button" aria-label="Switch between light and dark" data-theme-toggle>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        </button>
+        <a class="btn primary sm" href="https://github.com/leylinehq/leyline/releases/latest">Download</a>
       </nav>
     </div>
   </header>
 
   <main id="main">
-    <div class="hero" id="top">
+    <div class="hero" id="hero">
       <div class="wrap">
-        <p class="eyebrow">Early preview · Apple Silicon · macOS 15 or later</p>
-        <h1>Every game finds its way.</h1>
-        <p class="lede">Leyline is an open-source layer that runs Windows games on your Mac. Add a game, press Play, and it runs. A native launcher, a tuned build of Wine, and the patches that connect them.</p>
-        <div class="actions">
-          <a class="btn primary" href="https://github.com/leylinehq/leyline/releases/latest">Download for macOS</a>
-          <a class="btn secondary" href="https://github.com/leylinehq/leyline">View on GitHub</a>
+        <p class="chip" data-in style="--d:0"><i aria-hidden="true"></i>Early preview · Apple Silicon</p>
+        <h1><span class="l" data-in style="--d:1">Every game</span> <span class="l m" data-in style="--d:2">finds its way.</span></h1>
+
+        <p class="lede" data-for="players" data-in style="--d:3">Leyline runs Windows games on your Mac. Add a game, press Play. Free and open source.</p>
+        <p class="lede" data-for="developers" data-in style="--d:3" hidden>A native launcher, one launch command and ten small patches to CodeWeavers' open-source Wine. Read it, build it, change it.</p>
+
+        <div class="aud" role="group" aria-label="Who are you?" data-in style="--d:4">
+          <i class="thumb" aria-hidden="true"></i>
+          <button type="button" aria-pressed="true" data-aud="players">For players</button>
+          <button type="button" aria-pressed="false" data-aud="developers">For developers</button>
         </div>
-        <p class="note">Free and open source, GPL-3.0-or-later.</p>
-        <div class="shot">
-          <img src="leyline-library.png" width="1700" height="1145" alt="Leyline's library: Blood Strike with its banner and logo, a Play button, and per-game settings for frame-rate cap, Game Mode, MSync and graphics backend.">
+
+        <div class="cta-row" data-for="players" data-in style="--d:5">
+          <a class="btn primary" href="https://github.com/leylinehq/leyline/releases/latest">Download for macOS <span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></a>
+          <a class="btn ghost" href="#how">See how it works</a>
         </div>
-        <div class="ley" aria-hidden="true"></div>
+        <div class="cta-row" data-for="developers" data-in style="--d:5" hidden>
+          <a class="btn primary" href="https://github.com/leylinehq/leyline">View on GitHub <span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></a>
+          <a class="btn ghost" href="https://github.com/leylinehq/leyline/blob/main/docs/PATCHES.md">Read the patches</a>
+        </div>
+        <p class="fine" data-for="players" data-in style="--d:6">Free · macOS 15 or later · GPL-3.0</p>
+        <p class="fine" data-for="developers" data-in style="--d:6" hidden>Launcher GPL-3.0-or-later · Wine patches LGPL-2.1-or-later</p>
+
+        <div class="frame" data-in style="--d:7">
+          <div class="tabs" role="tablist" aria-label="Leyline, three views">
+            <i class="thumb" aria-hidden="true"></i>
+            <button type="button" role="tab" id="t-lib" aria-controls="p-lib" aria-selected="true">Library</button>
+            <button type="button" role="tab" id="t-help" aria-controls="p-help" aria-selected="false" tabindex="-1">Help</button>
+            <button type="button" role="tab" id="t-cli" aria-controls="p-cli" aria-selected="false" tabindex="-1">Command line</button>
+          </div>
+
+          <div class="panel" role="tabpanel" id="p-lib" aria-labelledby="t-lib">
+            <img class="shot" src="img/library.webp" width="1600" height="1077" fetchpriority="high" alt="The Leyline window showing Blood Strike with its banner and logo, a Play button, and settings for frame-rate cap, Game Mode, MSync and graphics backend.">
+          </div>
+          <div class="panel" role="tabpanel" id="p-help" aria-labelledby="t-help" hidden>
+            <img class="shot" src="img/help.webp" width="1600" height="837" loading="lazy" alt="Leyline's built-in help, open on Getting started, with topics for adding a game, performance, graphics and troubleshooting.">
+          </div>
+          <div class="panel" role="tabpanel" id="p-cli" aria-labelledby="t-cli" hidden>
+            <div class="term">
+              <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+<pre><span data-line="cmd"><span class="p">$</span> <span class="typed">leyline list</span></span><span data-line="out">blood-strike    Blood Strike    stopped</span><span data-line="gap">&nbsp;</span><span data-line="cmd"><span class="p">$</span> <span class="typed">leyline status blood-strike</span></span><span data-line="out">stopped</span><span data-line="cmd"><span class="p">$</span> <span class="typed">echo $?</span></span><span data-line="out"><span class="ok">3</span></span><span data-line="gap">&nbsp;</span><span data-line="out m"># run, status, stop and logs. The app uses the same commands.</span><span data-line="cmd"><span class="p">$</span> <span class="typed"></span></span></pre>
+            </div>
+          </div>
+          <p class="cap">Real screenshots and real output. The game shown is Blood Strike.</p>
+        </div>
       </div>
     </div>
 
-    <section id="features">
+    <section class="stats-band" aria-label="Leyline in numbers">
       <div class="wrap">
-        <h2>Everything a game needs, in one place</h2>
-        <p class="sub">No terminal commands and no environment variables to remember. Every setting saves as you change it.</p>
-        <div class="grid">
-          <article class="card"><span class="glyph" aria-hidden="true">◆</span><h3>One-click launch</h3><p>Your library, with real icons from each game's own program and banners from Steam's public store. Play and Quit, nothing more to learn.</p></article>
-          <article class="card"><span class="glyph" aria-hidden="true">◆</span><h3>macOS Game Mode</h3><p>Full-screen games get priority and the system trims background work. Wine doesn't do this on its own, so Leyline starts the game from a games-category app bundle.</p></article>
-          <article class="card"><span class="glyph" aria-hidden="true">◆</span><h3>A frame-rate cap that works</h3><p>D3DMetal has no limiter, so frames above your display's refresh rate only heat the Mac. Leyline paces them. The default is 60 fps.</p></article>
-          <article class="card"><span class="glyph" aria-hidden="true">◆</span><h3>Quit that means quit</h3><p>Leyline asks the game to close, ends it if it hangs, and clears what's left in its bottle, so the next launch isn't blocked.</p></article>
-          <article class="card"><span class="glyph" aria-hidden="true">◆</span><h3>Scrolling and fonts that behave</h3><p>One wheel click is one notch, with trackpad glide kept. Text in Chinese, Japanese, Korean and other scripts falls back to macOS fonts.</p></article>
-          <article class="card"><span class="glyph" aria-hidden="true">◆</span><h3>Plain files, scriptable</h3><p>Each game is one small JSON file. The <code>leyline</code> command-line tool does everything the app does, so you can script it.</p></article>
+        <div class="stats">
+          <p class="stat" data-reveal><b data-count="10">10</b><span>patches to Wine</span></p>
+          <p class="stat" data-reveal><b data-count="60">60</b><span>fps cap by default</span></p>
+          <p class="stat" data-reveal><b data-count="0">0</b><span>anti-cheat bypasses</span></p>
         </div>
       </div>
     </section>
 
-    <section id="how" class="alt">
+    <section id="how">
       <div class="wrap">
-        <h2>How it works</h2>
-        <p class="sub">Three parts, each doing one job.</p>
-        <ol class="steps">
-          <li><h3>The launcher</h3><p>Leyline.app is a native SwiftUI app. It keeps your library and hands every launch to the command-line tool.</p></li>
-          <li><h3>The launch path</h3><p>The <code>leyline</code> tool prepares the environment from the game's settings, starts it, and cleans up when it ends.</p></li>
-          <li><h3>The patches</h3><p>Ten small patches to CodeWeavers' open-source Wine tree add Game Mode, the frame-rate cap, scrolling, fonts and shader fixes.</p></li>
+        <p class="eyebrow" data-reveal>How it works</p>
+        <h2><span class="l" data-reveal>Four layers.</span> <span class="l m" data-reveal style="--d:1">Each does one job.</span></h2>
+        <ol class="layers">
+          <li data-reveal><span class="n">01</span><b>Launcher</b><p>A native Mac app. Your games, with real icons and artwork.</p></li>
+          <li data-reveal><span class="n">02</span><b>Launch command</b><p>One small command starts, stops and cleans up, so the app and your terminal agree.</p></li>
+          <li data-reveal><span class="n">03</span><b>Wine</b><p>Wine 11 from CrossOver's open-source release, plus ten Leyline patches.</p></li>
+          <li data-reveal><span class="n">04</span><b>Graphics</b><p>D3DMetal or wined3d turns DirectX into Metal for your GPU.</p></li>
         </ol>
-        <ul class="layers" aria-label="The stack, from launcher to hardware">
-          <li><strong>Leyline.app</strong><span>SwiftUI library</span></li>
-          <li><strong>leyline</strong><span>one launch path</span></li>
-          <li><strong>Wine 11</strong><span>CrossOver 26.3 source and Leyline patches</span></li>
-          <li><strong>D3DMetal or wined3d</strong><span>graphics translation</span></li>
-          <li><strong>Metal</strong><span>your Mac's GPU</span></li>
-        </ul>
+        <div class="needs" data-reveal>
+          <span>You need</span>
+          <span class="pill">Apple Silicon</span>
+          <span class="pill">macOS 15 or later</span>
+          <span class="pill">Apple's Game Porting Toolkit, for D3DMetal</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="alt" id="features">
+      <div class="wrap">
+        <p class="eyebrow" data-reveal>What it does</p>
+        <h2><span class="l" data-reveal>Small things,</span> <span class="l m" data-reveal style="--d:1">done properly.</span></h2>
+        <div class="grid">
+          <article class="card" data-reveal><span class="num">01</span><h3>One-click Play</h3><p>Your library with real icons and artwork. Press Play, or ⌘↩.</p></article>
+          <article class="card" data-reveal><span class="num">02</span><h3>Game Mode</h3><p>Full-screen games get macOS Game Mode, which Wine doesn't switch on by itself.</p></article>
+          <article class="card" data-reveal><span class="num">03</span><h3>A frame cap that works</h3><p>D3DMetal has no limiter. Leyline holds 60 fps by default, so your Mac stays cool.</p></article>
+          <article class="card" data-reveal><span class="num">04</span><h3>Quit means quit</h3><p>It asks the game to close, ends it if it hangs, and clears what it left behind.</p></article>
+          <article class="card" data-reveal><span class="num">05</span><h3>Mouse and text</h3><p>One wheel click is one notch. Chinese, Japanese and Korean text uses macOS fonts.</p></article>
+          <article class="card" data-reveal><span class="num">06</span><h3>Plain files</h3><p>Each game is one small JSON file, and the command line does everything the app does.</p></article>
+        </div>
       </div>
     </section>
 
     <section id="compatibility">
       <div class="wrap">
-        <h2>Compatibility, honestly</h2>
-        <p class="sub">Every game gets one of these ratings, and a rating always says what it was tested on. We say Broken when a game is broken.</p>
-        <ul class="legend" aria-label="Ratings">
+        <p class="eyebrow" data-reveal>Compatibility</p>
+        <h2><span class="l" data-reveal>Honest ratings.</span> <span class="l m" data-reveal style="--d:1">Broken included.</span></h2>
+        <ul class="legend" data-reveal aria-label="Ratings">
           <li class="s flawless">◆ Flawless</li>
           <li class="s playable">◈ Playable</li>
           <li class="s tweaks">◇ Needs tweaks</li>
           <li class="s broken">✕ Broken</li>
         </ul>
-        <div class="scroll"><table class="table">
-          <thead><tr><th scope="col">Game</th><th scope="col">Rating</th><th scope="col">Backend</th><th scope="col">Tested on</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Blood Strike</th><td class="s playable">◈ Playable</td><td>D3DMetal</td><td>MacBook Air (M4), macOS 27, December 2026</td></tr>
-          </tbody>
-        </table></div>
-        <p class="small">That's one game. Leyline is an early preview and we would rather list one honest row than many guesses. <a href="https://github.com/leylinehq/leyline/issues/new?template=compatibility_report.yml">Tell us how a game ran.</a></p>
+        <div class="scroll" data-reveal tabindex="0" role="region" aria-label="Tested games">
+          <table class="table">
+            <thead><tr><th scope="col">Game</th><th scope="col">Rating</th><th scope="col">Backend</th><th scope="col">Tested on</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Blood Strike</th><td class="s playable">◈ Playable</td><td>D3DMetal</td><td>MacBook Air (M4), macOS 27, December 2026</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small" data-reveal>One game so far. We'd rather show one true row than many guesses. <a href="https://github.com/leylinehq/leyline/issues/new?template=compatibility_report.yml">Tell us how yours ran.</a></p>
       </div>
     </section>
 
-    <section class="alt">
+    <section class="alt" id="principles">
       <div class="wrap">
-        <h2>What we won't do</h2>
-        <p class="sub">Some lines we hold on purpose.</p>
-        <div class="rules">
-          <article class="card"><h3>No anti-cheat bypasses</h3><p>If a game's anti-cheat doesn't work on Wine, Leyline says so. It doesn't spoof hardware, and a change that does is turned away.</p></article>
-          <article class="card"><h3>No redistributing Apple's D3DMetal</h3><p>You download the Game Porting Toolkit from Apple and point Leyline at it. Nothing of Apple's is copied into the app.</p></article>
-          <article class="card"><h3>No borrowed compatibility data</h3><p>We don't copy CrossOver's proprietary compatibility database. Leyline's rules come from testing games and are written by us.</p></article>
-          <article class="card"><h3>No promises we haven't tested</h3><p>Ratings come with the Mac and date they were tested on. If we haven't tried it, it says Untested.</p></article>
+        <p class="eyebrow" data-reveal>Principles</p>
+        <h2><span class="l" data-reveal>Lines we hold.</span> <span class="l m" data-reveal style="--d:1">On purpose.</span></h2>
+        <div class="grid two">
+          <article class="card" data-reveal><span class="num">01</span><h3>No anti-cheat bypasses</h3><p>If anti-cheat won't run on Wine, Leyline says so. We don't fake hardware.</p></article>
+          <article class="card" data-reveal><span class="num">02</span><h3>No Apple files</h3><p>You get the Game Porting Toolkit from Apple. Leyline reads it where you put it.</p></article>
+          <article class="card" data-reveal><span class="num">03</span><h3>No borrowed data</h3><p>Compatibility notes come from our own testing, not from CrossOver's database.</p></article>
+          <article class="card" data-reveal><span class="num">04</span><h3>No guessing</h3><p>Every rating names the Mac and the date. If we haven't tried it, it says Untested.</p></article>
         </div>
       </div>
     </section>
 
     <section id="faq">
-      <div class="wrap">
-        <h2 style="margin-bottom:32px">Questions</h2>
-        <details><summary>Is it free?</summary><p>Yes. The launcher and command-line tool are GPL-3.0-or-later, and the Wine patches are LGPL-2.1-or-later, like Wine.</p></details>
-        <details><summary>Which Macs does it run on?</summary><p>Macs with Apple silicon, on macOS 15 or later. The Wine runtime is x86_64 and runs under Rosetta 2.</p></details>
-        <details><summary>Can I download it and play right now?</summary><p>Not quite. The launcher is ready, but the Wine runtime isn't distributed yet: you build it from source with a scripted recipe. It's the first thing on the roadmap.</p></details>
-        <details><summary>Why do I need Apple's Game Porting Toolkit?</summary><p>D3DMetal, the fastest graphics backend, is Apple's, and Leyline can't ship it. You download the toolkit from Apple and point Leyline at it. Without it, you can use the slower <code>wined3d</code> backend.</p></details>
-        <details><summary>Does it work with games that use anti-cheat?</summary><p>That depends on the game. Leyline doesn't bypass anti-cheat or fake hardware, so a game whose anti-cheat refuses to run on Wine is rated Broken.</p></details>
-        <details><summary>Is the app safe?</summary><p>You can read all of it. The app is ad-hoc signed and not notarized, so macOS asks you to confirm the first launch. Its only network requests fetch game artwork from Steam. Check your download against the published checksums.</p></details>
+      <div class="wrap faq-grid">
+        <div class="faq-head">
+          <p class="eyebrow" data-reveal>FAQ</p>
+          <h2><span class="l" data-reveal>Questions,</span> <span class="l m" data-reveal style="--d:1">answered plainly.</span></h2>
+          <p class="small" data-reveal>Something missing? <a href="https://github.com/leylinehq/leyline/issues">Open an issue</a> and we'll answer it here.</p>
+        </div>
+        <div class="faq">
+          <details data-reveal><summary>Can I play right now?</summary><p>Not from a download alone. The app is ready, but the Wine runtime isn't published yet, so you build it once from source. A ready-made download is first on the roadmap.</p></details>
+          <details data-reveal><summary>Is it free?</summary><p>Yes. The launcher is GPL-3.0-or-later, and the Wine patches are LGPL-2.1-or-later, like Wine.</p></details>
+          <details data-reveal><summary>Which Macs does it run on?</summary><p>Apple Silicon, on macOS 15 or later. Windows games run under Rosetta 2.</p></details>
+          <details data-reveal><summary>Why do I need Apple's toolkit?</summary><p>D3DMetal, the fastest graphics path, belongs to Apple, so we can't ship it. Without it you can use wined3d, which is slower.</p></details>
+          <details data-reveal><summary>What about anti-cheat?</summary><p>It depends on the game. Leyline doesn't bypass anti-cheat, so a game that refuses to run on Wine is rated Broken.</p></details>
+          <details data-reveal><summary>Is it safe to run?</summary><p>You can read every line. The app is ad-hoc signed, not notarized, so macOS asks you to confirm the first launch. It contacts Steam only to fetch artwork. Check your download against <code>SHA256SUMS</code>.</p></details>
+        </div>
       </div>
     </section>
+
+    <div class="closer">
+      <div class="wrap">
+        <div class="box" data-reveal>
+          <h2><span class="l" data-reveal>Try it.</span> <span class="l m" data-reveal style="--d:1">Tell us what breaks.</span></h2>
+          <div class="cta-row">
+            <a class="btn primary" href="https://github.com/leylinehq/leyline/releases/latest">Download for macOS <span class="arrow" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></a>
+            <a class="btn ghost" href="https://github.com/leylinehq/leyline/issues/new?template=compatibility_report.yml">Report a game</a>
+          </div>
+          <p class="fine">Early preview. Expect rough edges, and tell us about them.</p>
+        </div>
+      </div>
+    </div>
   </main>
 
   <footer>
     <div class="wrap">
       <div>
-        <img class="on-dark" src="wordmark-on-dark.svg" alt="leyline" width="84" height="26">
-        <img class="on-light" src="wordmark-on-light.svg" alt="leyline" width="84" height="26">
-        <p>Open-source Windows game layer for Apple Silicon Macs.</p>
-        <p>Wine, CrossOver, Apple, Metal, DirectX, Windows, Steam and the names of games are trademarks of their owners. Leyline is not affiliated with or endorsed by any of them. Game artwork belongs to its owners.</p>
+        <img class="on-dark" src="wordmark-on-dark.svg" alt="leyline" width="84" height="26" loading="lazy">
+        <img class="on-light" src="wordmark-on-light.svg" alt="" width="84" height="26" loading="lazy">
+        <p>Windows games on Apple Silicon Macs. Free and open source.</p>
+        <p>Wine, CrossOver, Apple, Metal, DirectX, Windows, Steam and game names belong to their owners. Leyline isn't affiliated with or endorsed by any of them.</p>
       </div>
-      <div>
-        <ul>
-          <li><a href="https://github.com/leylinehq/leyline">GitHub</a></li>
-          <li><a href="https://github.com/leylinehq/leyline/releases">Releases</a></li>
-          <li><a href="https://github.com/leylinehq/leyline/blob/main/docs/INSTALL.md">Install</a></li>
-          <li><a href="https://github.com/leylinehq/leyline/blob/main/docs/BUILDING.md">Build it</a></li>
-          <li><a href="https://github.com/leylinehq/leyline/blob/main/CONTRIBUTING.md">Contribute</a></li>
-          <li><a href="https://github.com/leylinehq/leyline/blob/main/CHANGELOG.md">Changelog</a></li>
-        </ul>
-      </div>
+      <ul>
+        <li><a href="https://github.com/leylinehq/leyline">GitHub</a></li>
+        <li><a href="https://github.com/leylinehq/leyline/releases">Releases</a></li>
+        <li><a href="https://github.com/leylinehq/leyline/blob/main/docs/INSTALL.md">Install</a></li>
+        <li><a href="https://github.com/leylinehq/leyline/blob/main/docs/BUILDING.md">Build it</a></li>
+        <li><a href="https://github.com/leylinehq/leyline/blob/main/CONTRIBUTING.md">Contribute</a></li>
+        <li><a href="https://github.com/leylinehq/leyline/blob/main/CHANGELOG.md">Changelog</a></li>
+      </ul>
     </div>
   </footer>
+
+  <script>
+  (function () {
+    var root = document.documentElement;
+    var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var $ = function (sel, ctx) { return Array.prototype.slice.call((ctx || document).querySelectorAll(sel)); };
+    var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+
+    /* ---------- sliding pill under a button group ---------- */
+    function pill(group, selected) {
+      var thumb = group.querySelector(".thumb"), b = selected();
+      if (!thumb || !b) return;
+      thumb.style.setProperty("--x", b.offsetLeft + "px");
+      thumb.style.setProperty("--w", b.offsetWidth + "px");
+    }
+    var groups = [];
+    function track(group, selected) {
+      groups.push([group, selected]);
+      pill(group, selected);
+      requestAnimationFrame(function () { requestAnimationFrame(function () { group.querySelector(".thumb").classList.add("ready"); }); });
+    }
+    function replace() { groups.forEach(function (g) { pill(g[0], g[1]); }); }
+    addEventListener("resize", replace);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(replace);
+
+    /* ---------- audience switch ---------- */
+    var aud = document.querySelector(".aud");
+    var audButtons = $("[data-aud]");
+    function setAud(which) {
+      audButtons.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.aud === which)); });
+      $("[data-for]").forEach(function (el) {
+        var show = el.dataset.for === which, was = !el.hidden;
+        el.hidden = !show;
+        if (show && !was && !calm) { el.classList.remove("enter"); void el.offsetWidth; el.classList.add("enter"); }
+      });
+      pill(aud, function () { return aud.querySelector('[aria-pressed="true"]'); });
+    }
+    audButtons.forEach(function (b) { b.addEventListener("click", function () { setAud(b.dataset.aud); }); });
+    track(aud, function () { return aud.querySelector('[aria-pressed="true"]'); });
+
+    /* ---------- demo tabs ---------- */
+    var tabList = document.querySelector(".tabs");
+    var tabs = $('[role="tab"]');
+    var term = document.querySelector(".term pre");
+    var termToken = 0;
+
+    function playTerm() {
+      var lines = $("[data-line]", term), token = ++termToken;
+      lines.forEach(function (l) { l.classList.remove("on", "typing"); var t = l.querySelector(".typed"); if (t) t.textContent = t.dataset.full; });
+      if (calm) { lines.forEach(function (l) { l.classList.add("on"); }); return; }
+      (async function () {
+        await wait(280);
+        for (var n = 0; n < lines.length; n++) {
+          if (token !== termToken) return;
+          var l = lines[n], t = l.querySelector(".typed");
+          if (t && t.dataset.full) {
+            l.classList.add("on", "typing"); t.textContent = "";
+            for (var k = 1; k <= t.dataset.full.length; k++) {
+              await wait(30 + Math.random() * 28);
+              if (token !== termToken) return;
+              t.textContent = t.dataset.full.slice(0, k);
+            }
+            l.classList.remove("typing");
+            await wait(260);
+          } else {
+            l.classList.add("on");
+            await wait(l.dataset.line === "gap" ? 40 : 170);
+          }
+        }
+      })();
+    }
+    $("[data-line] .typed", term).forEach(function (t) { t.dataset.full = t.textContent; });
+
+    function select(tab, focus) {
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.setAttribute("aria-selected", String(on));
+        t.tabIndex = on ? 0 : -1;
+        var panel = document.getElementById(t.getAttribute("aria-controls"));
+        panel.hidden = !on;
+        if (on && !calm) { panel.classList.remove("enter"); void panel.offsetWidth; panel.classList.add("enter"); }
+      });
+      pill(tabList, function () { return tabList.querySelector('[aria-selected="true"]'); });
+      if (tab.id === "t-cli") playTerm(); else termToken++;
+      if (focus) tab.focus();
+    }
+    tabs.forEach(function (t, i) {
+      t.addEventListener("click", function () { select(t, false); });
+      t.addEventListener("keydown", function (e) {
+        var n = null;
+        if (e.key === "ArrowRight") n = tabs[(i + 1) % tabs.length];
+        else if (e.key === "ArrowLeft") n = tabs[(i + tabs.length - 1) % tabs.length];
+        else if (e.key === "Home") n = tabs[0];
+        else if (e.key === "End") n = tabs[tabs.length - 1];
+        if (n) { e.preventDefault(); select(n, true); }
+      });
+    });
+    track(tabList, function () { return tabList.querySelector('[aria-selected="true"]'); });
+
+    /* ---------- odometer ---------- */
+    $("[data-count]").forEach(function (el) {
+      if (calm) return;
+      var text = el.dataset.count;
+      el.setAttribute("aria-label", text);
+      el.textContent = "";
+      text.split("").forEach(function (ch, k) {
+        var col = document.createElement("span"); col.className = "odo"; col.setAttribute("aria-hidden", "true");
+        var strip = document.createElement("span"); strip.style.setProperty("--k", k); strip.dataset.stop = 10 + Number(ch);
+        for (var n = 0; n < 20; n++) { var d = document.createElement("i"); d.textContent = n % 10; strip.appendChild(d); }
+        col.dataset.ch = ch; col.appendChild(strip); el.appendChild(col);
+      });
+    });
+    // Size each column to its own digit so a narrow "1" leaves no gap. Needs the real font, so it reruns once fonts load.
+    function sizeOdo() {
+      $(".odo").forEach(function (col) {
+        var p = document.createElement("span");
+        p.textContent = col.dataset.ch; p.style.cssText = "display:inline-block;position:absolute;visibility:hidden;white-space:pre";
+        col.parentNode.appendChild(p); col.style.width = p.getBoundingClientRect().width + "px"; p.remove();
+      });
+    }
+    sizeOdo(); addEventListener("resize", sizeOdo);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(sizeOdo);
+    function roll(el) { $(".odo > span", el).forEach(function (s) { s.style.transform = "translateY(-" + s.dataset.stop + "em)"; }); }
+
+    /* ---------- hero entrance, once fonts are in so nothing reflows mid-blur ---------- */
+    var hero = document.getElementById("hero");
+    var go = function () { hero.classList.add("ready"); };
+    if (calm || !document.fonts || !document.fonts.ready) go();
+    else Promise.race([document.fonts.ready, wait(700)]).then(function () { requestAnimationFrame(go); });
+
+    /* ---------- reveal on scroll ---------- */
+    var items = $("[data-reveal]");
+    items.forEach(function (el) {            // stagger by position in a row of cards, else by order
+      if (el.style.getPropertyValue("--d")) return;
+      var sibs = $("[data-reveal]", el.parentNode).filter(function (x) { return x.parentNode === el.parentNode; });
+      var cols = 1;
+      if (/grid/.test(getComputedStyle(el.parentNode).display)) cols = getComputedStyle(el.parentNode).gridTemplateColumns.split(" ").length;
+      var idx = sibs.indexOf(el);
+      el.style.setProperty("--d", cols > 1 ? idx % cols : Math.min(idx, 4));
+    });
+    function reveal(el) {
+      el.classList.add("in");
+      if (el.matches("[data-count]") || el.querySelector("[data-count]")) roll(el);
+      // Once it has settled, hand the element back to its normal hover styles.
+      setTimeout(function () { el.removeAttribute("data-reveal"); el.classList.remove("in"); el.style.removeProperty("--d"); }, 1500 + (parseFloat(el.style.getPropertyValue("--d")) || 0) * 90);
+    }
+    if ("IntersectionObserver" in window && !calm) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) { if (e.isIntersecting) { reveal(e.target); io.unobserve(e.target); } });
+      }, { threshold: 0.15, rootMargin: "0px 0px -40px 0px" });
+      items.forEach(function (el) { io.observe(el); });
+    } else { items.forEach(function (el) { el.removeAttribute("data-reveal"); }); $("[data-count]").forEach(function (el) { el.textContent = el.dataset.count; }); }
+
+    /* ---------- theme ---------- */
+    var toggle = document.querySelector("[data-theme-toggle]");
+    toggle.addEventListener("click", function () {
+      var current = root.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+      var next = current === "light" ? "dark" : "light";
+      root.classList.add("theming");
+      root.dataset.theme = next;
+      try { localStorage.setItem("leyline-theme", next); } catch (e) {}
+      setTimeout(function () { root.classList.remove("theming"); }, 650);
+    });
+
+    /* ---------- header: clear at the top, frosted once you scroll ---------- */
+    var header = document.querySelector(".site");
+    function onScroll() { header.classList.toggle("scrolled", window.scrollY > 8); }
+    addEventListener("scroll", onScroll, { passive: true }); onScroll();
+  })();
+  </script>
 </body>
 </html>

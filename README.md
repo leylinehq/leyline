@@ -8,15 +8,15 @@
 <h3 align="center">Every game finds its way.</h3>
 
 <p align="center">
-  Open-source Windows game layer for Apple Silicon Macs.<br>
-  A native launcher, a tuned build of Wine, and the patches that connect them.
+  Run Windows games on your Mac. Add a game, press Play.<br>
+  Free and open source, for Apple Silicon.
 </p>
 
 <p align="center">
   <a href="https://github.com/leylinehq/leyline/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/leylinehq/leyline?include_prereleases&style=flat-square&color=FF7A2E&labelColor=17151A"></a>
-  <a href="https://github.com/leylinehq/leyline/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/leylinehq/leyline/ci.yml?style=flat-square&label=build&labelColor=17151A"></a>
+  <a href="https://github.com/leylinehq/leyline/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/leylinehq/leyline/total?style=flat-square&color=FFB547&labelColor=17151A"></a>
+  <a href="https://github.com/leylinehq/leyline/actions/workflows/ci.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/leylinehq/leyline/ci.yml?style=flat-square&label=build&labelColor=17151A"></a>
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-E5267A?style=flat-square&labelColor=17151A"></a>
-  <img alt="Apple Silicon, macOS 15 or later" src="https://img.shields.io/badge/Apple_Silicon-macOS_15%2B-FFB547?style=flat-square&labelColor=17151A">
 </p>
 
 <p align="center">
@@ -32,90 +32,90 @@
   <img alt="Leyline's library: Blood Strike with its artwork, a Play button and per-game settings" src="docs/images/leyline-library.png" width="860">
 </p>
 
-## What Leyline is
+## What it is
 
-A ley line is a hidden line of power between distant places. Leyline is the line between a Windows game and your Mac.
+A ley line is a hidden path between distant places. Leyline is the path between a Windows game and your Mac.
 
-You add a game, press **Play**, and it runs. Everything else is there when you need it: a frame-rate cap, macOS Game Mode, choice of graphics backend, a clean quit that leaves nothing running in the background. Settings save as you change them.
+You add a game and press **Play**. When you need more, it's there: a frame-rate cap, macOS Game Mode, a choice of graphics backend, and a quit that leaves nothing running. Settings save as you change them.
 
-Leyline has three parts:
+There are three parts:
 
 | Part | What it does |
 |---|---|
-| **Leyline.app** | A native SwiftUI launcher. Your library, real icons and artwork, one-click Play and Quit. |
-| **`leyline` CLI** | The single launch path. The app, scripts and Game Mode all go through it. |
-| **Wine patches** | Ten small, documented patches to CodeWeavers' open-source Wine tree. Each one fixes something we hit on a real game. |
+| **Leyline.app** | A native Mac app. Your library, real icons and artwork, Play and Quit. |
+| **`leyline`** | One small command that launches, stops and cleans up. The app uses it, and so can you. |
+| **Wine patches** | Ten small patches to CodeWeavers' open-source Wine. Each fixes something we hit on a real game. |
 
 ## What you get
 
-- **One place to launch games.** No terminal commands, no environment variables to remember.
-- **Real artwork.** The icon comes from the game's own program. The banner and logo come from Steam's public store pages.
-- **macOS Game Mode.** Full-screen games get priority and the system trims background work. Wine doesn't do this on its own, so a patch starts the game from a games-category app bundle ([patch 0006](docs/PATCHES.md)).
-- **A frame-rate cap that works with D3DMetal.** D3DMetal has no limiter, so frames above your display's refresh rate only heat the Mac. Leyline paces them (default 60 fps).
-- **Quit that means quit.** Leyline asks the game to close, ends it if it hangs, and clears what's left in its bottle so the next launch isn't blocked.
-- **Windows-style scrolling and CJK fonts.** One wheel click is one notch, with trackpad glide kept. Chat text in Chinese, Japanese, Korean and other scripts falls back to macOS fonts instead of boxes.
-- **Honest compatibility.** Every game is rated Flawless, Playable, Needs tweaks, Broken or Untested, and we say "Broken" when it's broken.
+- **Real artwork.** The icon comes from the game itself. The banner and logo come from Steam's public store.
+- **Game Mode.** Full-screen games get macOS Game Mode, which Wine doesn't switch on by itself.
+- **A frame cap that works.** D3DMetal has no limiter, so extra frames just heat your Mac. Leyline holds 60 fps by default.
+- **Quit means quit.** It asks the game to close, ends it if it hangs, and clears what it left behind.
+- **Mouse and text.** One wheel click is one notch, and Chinese, Japanese and Korean text uses macOS fonts instead of boxes.
+- **Plain files.** Each game is one small JSON file you can read, back up or edit.
 
-## Status
+## Where it stands
 
-**Leyline is an early preview (0.1).** We built it to run one game properly first: Blood Strike on an M4 MacBook Air is rated [Playable](docs/COMPATIBILITY.md). We would rather ship a small thing that works than a large thing that promises.
+Leyline is an **early preview**. We built it to run one game properly first: Blood Strike on an M4 MacBook Air is rated [Playable](docs/COMPATIBILITY.md).
 
-What that means today:
-
-- The launcher and CLI are usable now. The **Wine runtime is not distributed yet**: you [build it from source](docs/BUILDING.md), which takes a while but is scripted.
-- **D3DMetal is Apple's, and you bring it.** We can't ship it. Download Apple's Game Porting Toolkit and point Leyline at it. The `wined3d` backend works without it, more slowly.
-- **Apple Silicon and macOS 15 or later.** The runtime is x86_64 and runs under Rosetta 2.
-- The font-fallback and scrolling patches are the newest and have had the least testing.
-- The app is ad-hoc signed, not notarized. macOS will ask you to confirm the first launch ([how](docs/INSTALL.md#first-launch)).
+- The launcher and command are ready to use.
+- **The Wine runtime isn't published yet.** You [build it from source](docs/BUILDING.md) once. It's scripted, but it takes a while.
+- **D3DMetal is Apple's, so you bring it.** Download Apple's Game Porting Toolkit and point Leyline at it. Without it, the slower `wined3d` backend still works.
+- It needs **Apple Silicon and macOS 15 or later**. The runtime is x86_64 and runs under Rosetta 2.
+- The scrolling and font patches are the newest and the least tested.
+- The app is ad-hoc signed, not notarized, so macOS asks you to confirm the first launch ([how](docs/INSTALL.md#first-launch)).
 
 ## Install
 
-```sh
-# 1. Download Leyline-0.1.0.zip from the latest release and unzip it.
-# 2. Move Leyline.app to /Applications, then open it (see "First launch" in docs/INSTALL.md).
-# 3. In Settings, choose your Wine runtime and your Game Porting Toolkit folder.
-```
+1. Download `Leyline-0.1.0.zip` from the [latest release](https://github.com/leylinehq/leyline/releases/latest) and unzip it.
+2. Move **Leyline.app** to Applications and open it. [First launch](docs/INSTALL.md#first-launch) explains the macOS prompt.
+3. In Settings, choose your Wine runtime and your Game Porting Toolkit folder.
 
-The full walkthrough, including creating a bottle and adding your first game, is in [docs/INSTALL.md](docs/INSTALL.md). The app also has built-in help: **Help → Leyline Help**.
+[docs/INSTALL.md](docs/INSTALL.md) covers creating a bottle and adding your first game. The app also has built-in help under **Help → Leyline Help**.
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
-    A["Leyline.app<br/>SwiftUI library"] --> B["leyline CLI<br/>one launch path"]
+    A["Leyline.app<br/>SwiftUI library"] --> B["leyline<br/>one launch command"]
     B --> C["Wine 11<br/>CrossOver 26.3 source<br/>+ 10 Leyline patches"]
     C --> D["D3DMetal or wined3d"]
     D --> E["Metal"]
     E --> F["Your Mac"]
 ```
 
-Games live in **Wine bottles**, folders that hold a Windows `C:` drive and registry. Each game is one small JSON file; everything is plain text you can read, back up or edit. See [docs/GAME-CONFIG.md](docs/GAME-CONFIG.md) and [docs/CLI.md](docs/CLI.md).
+Games live in **Wine bottles**: folders holding a Windows `C:` drive and registry. See [GAME-CONFIG.md](docs/GAME-CONFIG.md) and [CLI.md](docs/CLI.md).
 
 ## The patches
 
-Leyline carries ten patches against the open-source Wine tree in [CrossOver 26.3](https://www.codeweavers.com/crossover/source). They are LGPL-2.1-or-later, like Wine, and kept small and self-contained.
+Ten patches on the open-source Wine tree in [CrossOver 26.3](https://www.codeweavers.com/crossover/source). They're LGPL-2.1-or-later, like Wine, and each stays small.
 
 | # | Patch | Why |
 |---|---|---|
-| 0001 | `ntdll`: search `LEYLINE_DLLPATH` | Pick a graphics backend per game without copying DLLs into the bottle |
-| 0002 | `winemac.drv`: draw the app-icon mask | Rounded Dock icons without a bundled asset |
-| 0003 | `vkd3d-shader`: SM4 `half` as float | Fixes a fatal assert when a game's shaders use `half` |
+| 0001 | `ntdll`: `LEYLINE_DLLPATH` | Pick a graphics backend per game without copying DLLs |
+| 0002 | `winemac.drv`: app-icon mask | Rounded Dock icons with no bundled asset |
+| 0003 | `vkd3d-shader`: SM4 `half` as float | Stops a fatal assert on shaders that use `half` |
 | 0004 | `winemac.drv`: `ScrollWheelNotches` | One wheel click is one notch |
-| 0005 | `vkd3d-shader`: `half` modulus, `isnan()`, `isfinite()` | More shader functions the game needs |
-| 0006 | `ntdll`: Game Mode app bundle | macOS Game Mode for Wine games |
-| 0007 | `server`: optional main-thread priority | Keeps Wine's server from holding up frames |
+| 0005 | `vkd3d-shader`: `half` modulus, `isnan()`, `isfinite()` | More shader functions games need |
+| 0006 | `ntdll`: Game Mode bundle | macOS Game Mode for Wine games |
+| 0007 | `server`: main-thread priority | Keeps Wine's server from holding up frames |
 | 0008 | `win32u`: macOS fallback fonts | CJK, Thai, Arabic and Indic text instead of boxes |
 | 0009 | `winemac.drv`: `ScrollMomentum` | Keeps trackpad glide in notch mode |
-| 0010 | `winemac.drv`: `LEYLINE_FPS_LIMIT` | Frame-rate cap for D3DMetal |
+| 0010 | `winemac.drv`: `LEYLINE_FPS_LIMIT` | A frame cap for D3DMetal |
 
-Details, options and the reasoning behind each are in [docs/PATCHES.md](docs/PATCHES.md).
+The reasoning behind each is in [docs/PATCHES.md](docs/PATCHES.md).
+
+## Downloads
+
+<a href="https://github.com/leylinehq/downloads"><img src="https://raw.githubusercontent.com/leylinehq/downloads/main/chart.svg" width="100%" alt="Leyline downloads over time"></a>
 
 ## What we won't do
 
-- **We don't bypass anti-cheat, and we don't spoof hardware.** If a game's anti-cheat doesn't work on Wine, Leyline says so. Faking a GPU vendor to get past a check is out of scope, and a pull request that adds it will be closed.
-- **We don't redistribute Apple's D3DMetal.** You import it yourself.
-- **We don't copy CrossOver's proprietary compatibility database.** Leyline's rules come from testing games, written by us.
-- **We don't promise what we haven't tested.** Compatibility ratings come with the hardware and date they were tested on.
+- **Bypass anti-cheat or fake hardware.** If anti-cheat won't run on Wine, Leyline says so. A pull request that spoofs a GPU will be closed.
+- **Ship Apple's D3DMetal.** You import it yourself.
+- **Copy CrossOver's compatibility database.** Our notes come from our own testing.
+- **Promise what we haven't tested.** Every rating names the Mac and the date.
 
 ## Build it
 
@@ -126,14 +126,14 @@ cd leyline/launcher
 ./build-app.sh --install  # also copies it to ~/Applications
 ```
 
-Building the Wine runtime is covered in [docs/BUILDING.md](docs/BUILDING.md).
+The Wine runtime is covered in [docs/BUILDING.md](docs/BUILDING.md).
 
-## Credit where it's due
+## Thanks
 
-Leyline stands on a lot of other people's work: [Wine](https://www.winehq.org/) and the Wine developers; [CodeWeavers](https://www.codeweavers.com/) for CrossOver and for publishing its source; [vkd3d](https://gitlab.winehq.org/wine/vkd3d), [DXVK](https://github.com/doitsujin/dxvk) and [MoltenVK](https://github.com/KhronosGroup/MoltenVK); Apple's Game Porting Toolkit. Artwork shown in the app belongs to its owners and is fetched from Steam's public store at runtime; it is not part of this repository.
+Leyline stands on other people's work: [Wine](https://www.winehq.org/); [CodeWeavers](https://www.codeweavers.com/), for CrossOver and for publishing its source; [vkd3d](https://gitlab.winehq.org/wine/vkd3d), [DXVK](https://github.com/doitsujin/dxvk) and [MoltenVK](https://github.com/KhronosGroup/MoltenVK); and Apple's Game Porting Toolkit. Artwork in the app belongs to its owners. It's fetched from Steam's public store at runtime and isn't part of this repository.
 
 ## License
 
-The launcher, CLI and scripts are **GPL-3.0-or-later** ([LICENSE](LICENSE)). The Wine patches are **LGPL-2.1-or-later**, matching Wine ([LICENSES/LGPL-2.1-or-later.txt](LICENSES/LGPL-2.1-or-later.txt)).
+The launcher, command and scripts are **GPL-3.0-or-later** ([LICENSE](LICENSE)). The Wine patches are **LGPL-2.1-or-later**, like Wine ([LICENSES/LGPL-2.1-or-later.txt](LICENSES/LGPL-2.1-or-later.txt)).
 
-"Leyline" and the waystone mark identify this project. Wine, CrossOver, Apple, Metal, DirectX, Windows, Steam and the names of games are trademarks of their owners. Leyline is not affiliated with or endorsed by any of them. See [brand/BRAND.md](brand/BRAND.md).
+"Leyline" and its mark identify this project. Wine, CrossOver, Apple, Metal, DirectX, Windows, Steam and game names belong to their owners, and Leyline isn't affiliated with or endorsed by any of them. See [brand/BRAND.md](brand/BRAND.md).

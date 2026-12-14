@@ -1,23 +1,23 @@
 # Code of conduct
 
-Leyline is a place for people who like making games run. We want it to be a good place to do that.
+Leyline is for people who like making games run. We want it to be a good place to do that.
 
 ## What we expect
 
-- Be kind, and assume good faith. Most problems are misunderstandings.
-- Disagree with the idea, not the person.
-- Keep it useful: be specific, be patient with newcomers, and say what would change your mind.
-- Respect other people's time and privacy. Don't share someone's personal details.
+- Be kind and assume good faith. Most problems are misunderstandings.
+- Argue with the idea, not the person.
+- Be specific, be patient with newcomers, and say what would change your mind.
+- Respect people's time and privacy. Don't share anyone's personal details.
 
 ## What we won't accept
 
-- Harassment, insults, or discrimination of any kind.
+- Harassment, insults or discrimination.
 - Sexualised content or unwelcome attention.
-- Publishing others' private information.
+- Publishing other people's private information.
 - Using the project to promote cheating or piracy.
 
-## Enforcement
+## If something goes wrong
 
-Maintainers may edit or remove comments, issues and contributions that break these rules, and may block people who keep breaking them. To report a problem, open a private [security advisory](https://github.com/leylinehq/leyline/security/advisories/new) and say it's a conduct report, or contact a maintainer through their GitHub profile.
+Maintainers may edit or remove comments, issues and contributions that break these rules, and may block people who keep breaking them. To report a problem, open a private [security advisory](https://github.com/leylinehq/leyline/security/advisories/new) and say it's a conduct report.
 
-This page is short on purpose. If something isn't covered, use judgement: would this make the project better for the people in it?
+This page is short on purpose. When something isn't covered, ask whether it makes the project better for the people in it.

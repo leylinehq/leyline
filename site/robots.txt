@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://leylinehq.github.io/leyline/sitemap.xml

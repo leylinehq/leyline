@@ -1,6 +1,6 @@
 # Compatibility
 
-Every game in Leyline carries one of these ratings. We say "Broken" when a game is broken, and a rating always comes with the hardware and date it was tested on.
+Every game gets one of these ratings. We say Broken when a game is broken, and each rating names the Mac and the date it was tested on.
 
 | Rating | Meaning |
 |---|---|
@@ -14,14 +14,14 @@ Every game in Leyline carries one of these ratings. We say "Broken" when a game 
 
 | Game | Rating | Backend | Tested on | Notes |
 |---|---|---|---|---|
-| Blood Strike | ◈ Playable | D3DMetal | MacBook Air (M4), macOS 27, December 2026 | Capped at 60 fps by default. macOS Game Mode engages in full screen. Allow Leyline to use the microphone for voice chat. |
+| Blood Strike | ◈ Playable | D3DMetal | MacBook Air (M4), macOS 27, December 2026 | Capped at 60 fps by default. Game Mode engages in full screen. Allow Leyline to use the microphone for voice chat. |
 
-That's one game. Leyline is an early preview and we would rather list one honest row than many guesses.
+One game so far. We'd rather list one true row than many guesses.
 
 ## Anti-cheat
 
-Leyline doesn't bypass anti-cheat and doesn't spoof hardware, and we won't accept changes that do. A game whose anti-cheat refuses to run on Wine is rated Broken here, and the notes say why.
+Leyline doesn't bypass anti-cheat or fake hardware, and we won't accept changes that do. If a game's anti-cheat refuses to run on Wine, we rate it Broken and say why.
 
 ## Report a game
 
-Tried a game? [Tell us how it went](https://github.com/leylinehq/leyline/issues/new?template=compatibility_report.yml). The form asks for the rating, backend, Mac model, macOS version and what you changed. A report with a log from **Show Log** is worth ten without.
+Tried one? [Tell us how it went](https://github.com/leylinehq/leyline/issues/new?template=compatibility_report.yml). The form asks for the rating, backend, Mac, macOS version and what you changed. A log from **Show Log** helps a lot.
