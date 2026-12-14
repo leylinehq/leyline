@@ -39,6 +39,7 @@ jobs:
           awk -v v="$tag" '
             $0 ~ "^## \\[" v "\\]" { on = 1; next }
             on && /^## \[/ { exit }
+            on && /^\[[^]]+\]: / { next }
             on { print }
           ' CHANGELOG.md > notes.md
           {

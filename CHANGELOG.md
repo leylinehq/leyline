@@ -10,7 +10,7 @@ The first public release. We built it to run one game properly first.
 
 ### Added
 
-- **Leyline.app**, a native SwiftUI launcher: library, real icons from the game's program, banner and logo from Steam's public store pages, one-click Play and Quit, and per-game settings that save as you change them.
+- **Leyline.app**, a native SwiftUI launcher: library, real icons from the game's program, banner and logo from Steam's public store, one-click Play and Quit, and per-game settings that save as you change them.
 - **Built-in help** with topics for setup, adding games, performance, quitting and troubleshooting.
 - **`leyline` CLI**, the single launch path: `list`, `run`, `status`, `stop` and `logs`.
 - **Quit that means quit.** Leyline asks the game to close, ends it if it doesn't answer, and clears what the game left in its bottle.
