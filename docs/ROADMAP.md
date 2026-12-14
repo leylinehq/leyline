@@ -6,7 +6,7 @@ What we plan to do, in the order we expect to do it. There are no dates. We ship
 
 - [x] Native launcher with library, artwork, Play and Quit
 - [x] The `leyline` command as the single launch path
-- [x] Ten Wine patches: Game Mode, frame cap, scrolling, fonts, shader fixes
+- [x] Eleven Wine patches: Game Mode, frame cap, scrolling, fonts, shader fixes, headphone switching
 - [x] One game rated Playable on D3DMetal
 - [ ] A published, reproducible Wine runtime you can download
 - [ ] Create a bottle from inside the app

@@ -1,8 +1,8 @@
 # The Wine patches
 
-Leyline carries ten patches against the Wine 11.0 tree in CodeWeavers' open-source CrossOver 26.3 release. They are in [`patches/`](../patches), they are LGPL-2.1-or-later like Wine, and they apply in order with `patch -p1`.
+Leyline carries eleven patches against the Wine 11.0 tree in CodeWeavers' open-source CrossOver 26.3 release. They are in [`patches/`](../patches), they are LGPL-2.1-or-later like Wine, and they apply in order with `patch -p1`.
 
-Most of the patches are opt-in: they do nothing until Leyline sets their option. The shader patches (0003, 0005) and the font patch (0008) are always on, because they fix things that are simply broken.
+Most of the patches are opt-in: they do nothing until Leyline sets their option. The shader patches (0003, 0005), the font patch (0008) and the audio patch (0011) are always on, because they fix things that are simply broken.
 
 | # | File | Option | What it does |
 |---|---|---|---|
@@ -16,6 +16,7 @@ Most of the patches are opt-in: they do nothing until Leyline sets their option.
 | [0008](../patches/0008-win32u-macos-fallback-fonts.patch) | `win32u` | none | Links macOS system fonts into Wine's default fallback chains. |
 | [0009](../patches/0009-winemac.drv-ScrollMomentum.patch) | `winemac.drv` | registry `ScrollMomentum` | Keeps trackpad glide in notch mode, scaled by a percentage. |
 | [0010](../patches/0010-winemac.drv-LEYLINE_FPS_LIMIT.patch) | `winemac.drv` | `LEYLINE_FPS_LIMIT` | Frame-rate cap for D3DMetal, which has no limiter of its own. |
+| [0011](../patches/0011-winecoreaudio.drv-follow-default-output.patch) | `winecoreaudio.drv` | `LEYLINE_AUDIO_FOLLOW_DEFAULT` (disables) | Sound follows your default output. Plug in, unplug or switch headphones mid-game and it moves with you. |
 
 ## Options
 
@@ -49,6 +50,12 @@ Wine's default fonts fall back through the Microsoft Sans Serif and Tahoma chain
 ### Frame-rate cap (0010)
 
 `LEYLINE_FPS_LIMIT=<fps>` (10 to 1000) paces the render loop by waiting before each drawable is handed out. Unset or `0` means no cap. Leyline defaults a game to 60.
+
+### Headphones and the default output (0011)
+
+Wine's CoreAudio driver used to bind each stream to one device when it opened. Plug in headphones mid-game and the sound stayed on the speakers. Unplug them and it went silent. A stream opened on the default output now uses Apple's default output unit, which follows the system default and converts to the new device's format itself. Volume and latency are read from whichever device is current.
+
+Capture streams, and streams a game opens on a specific non-default device, are unchanged. `LEYLINE_AUDIO_FOLLOW_DEFAULT=0` turns it off.
 
 ## Sending these upstream
 

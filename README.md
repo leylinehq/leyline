@@ -44,7 +44,7 @@ There are three parts:
 |---|---|
 | **Leyline.app** | A native Mac app. Your library, real icons and artwork, Play and Quit. |
 | **`leyline`** | One small command that launches, stops and cleans up. The app uses it, and so can you. |
-| **Wine patches** | Ten small patches to CodeWeavers' open-source Wine. Each fixes something we hit on a real game. |
+| **Wine patches** | Eleven small patches to CodeWeavers' open-source Wine. Each fixes something we hit on a real game. |
 
 ## What you get
 
@@ -52,6 +52,7 @@ There are three parts:
 - **Game Mode.** Full-screen games get macOS Game Mode, which Wine doesn't switch on by itself.
 - **A frame cap that works.** D3DMetal has no limiter, so extra frames just heat your Mac. Leyline holds 60 fps by default.
 - **Quit means quit.** It asks the game to close, ends it if it hangs, and clears what it left behind.
+- **Headphones.** Plug in, unplug or switch mid-game and the sound follows.
 - **Mouse and text.** One wheel click is one notch, and Chinese, Japanese and Korean text uses macOS fonts instead of boxes.
 - **Plain files.** Each game is one small JSON file you can read, back up or edit.
 
@@ -79,7 +80,7 @@ Leyline is an **early preview**. We built it to run one game properly first: Blo
 ```mermaid
 flowchart LR
     A["Leyline.app<br/>SwiftUI library"] --> B["leyline<br/>one launch command"]
-    B --> C["Wine 11<br/>CrossOver 26.3 source<br/>+ 10 Leyline patches"]
+    B --> C["Wine 11<br/>CrossOver 26.3 source<br/>+ 11 Leyline patches"]
     C --> D["D3DMetal or wined3d"]
     D --> E["Metal"]
     E --> F["Your Mac"]
@@ -89,7 +90,7 @@ Games live in **Wine bottles**: folders holding a Windows `C:` drive and registr
 
 ## The patches
 
-Ten patches on the open-source Wine tree in [CrossOver 26.3](https://www.codeweavers.com/crossover/source). They're LGPL-2.1-or-later, like Wine, and each stays small.
+Eleven patches on the open-source Wine tree in [CrossOver 26.3](https://www.codeweavers.com/crossover/source). They're LGPL-2.1-or-later, like Wine, and each stays small.
 
 | # | Patch | Why |
 |---|---|---|
@@ -103,6 +104,7 @@ Ten patches on the open-source Wine tree in [CrossOver 26.3](https://www.codewea
 | 0008 | `win32u`: macOS fallback fonts | CJK, Thai, Arabic and Indic text instead of boxes |
 | 0009 | `winemac.drv`: `ScrollMomentum` | Keeps trackpad glide in notch mode |
 | 0010 | `winemac.drv`: `LEYLINE_FPS_LIMIT` | A frame cap for D3DMetal |
+| 0011 | `winecoreaudio.drv`: follow default output | Sound moves with your headphones |
 
 The reasoning behind each is in [docs/PATCHES.md](docs/PATCHES.md).
 

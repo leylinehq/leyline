@@ -4,6 +4,10 @@ All notable changes to Leyline. This project follows [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+
+- **Headphones follow you.** Plug in, unplug or switch your output mid-game and the sound moves with it. Before, a game stayed on the device it opened with, so it kept playing to the speakers or went silent. Patch 0011; set `LEYLINE_AUDIO_FOLLOW_DEFAULT=0` to turn it off.
+
 ## [0.1.0]: early preview
 
 The first public release. We built it to run one game properly first.

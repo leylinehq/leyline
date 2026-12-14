@@ -1,0 +1,159 @@
+From: Leyline
+Subject: [PATCH] winecoreaudio.drv: Follow the default output device.
+
+A render stream was bound to one CoreAudio device when it opened, for as long
+as it lived. Plugging in, unplugging or switching headphones mid-game left the
+sound on the old output, or silent if that device went away. A stream opened on
+the default output now uses Apple's default output unit, which tracks the system
+default and converts to the new device's format itself. Volume and latency are
+read from whichever device is current. Capture streams and streams opened on a
+specific non-default device are unchanged. LEYLINE_AUDIO_FOLLOW_DEFAULT=0 turns
+this off.
+
+--- a/dlls/winecoreaudio.drv/coreaudio.c
++++ b/dlls/winecoreaudio.drv/coreaudio.c
+@@ -85,6 +85,7 @@
+     AudioConverterRef converter;
+     AudioStreamBasicDescription dev_desc; /* audio unit format, not necessarily the same as fmt */
+     AudioDeviceID dev_id;
++    BOOL follow_default; /* Leyline: render stream tracks the system default output */
+ 
+     EDataFlow flow;
+     DWORD flags;
+@@ -500,8 +501,45 @@
+     return noErr;
+ }
+ 
+-static AudioComponentInstance get_audiounit(EDataFlow dataflow, AudioDeviceID adevid)
++static AudioDeviceID get_default_output(void)
++{
++    AudioObjectPropertyAddress addr =
++    {
++        .mSelector = kAudioHardwarePropertyDefaultOutputDevice,
++        .mScope = kAudioObjectPropertyScopeGlobal,
++        .mElement = kAudioObjectPropertyElementMain,
++    };
++    AudioDeviceID id = kAudioObjectUnknown;
++    UInt32 size = sizeof(id);
++
++    if(AudioObjectGetPropertyData(kAudioObjectSystemObject, &addr, 0, NULL, &size, &id) != noErr)
++        return kAudioObjectUnknown;
++    return id;
++}
++
++/* Leyline: a render stream opened on the default output should stay on it. Without
++ * this the stream is bound to one device for life, so plugging in or switching
++ * headphones mid-game leaves the sound on the old output (or silent if it went away).
++ * Set LEYLINE_AUDIO_FOLLOW_DEFAULT=0 to turn it off. */
++static BOOL should_follow_default(EDataFlow dataflow, AudioDeviceID adevid)
++{
++    const char *opt = getenv("LEYLINE_AUDIO_FOLLOW_DEFAULT");
++
++    if(dataflow != eRender || (opt && opt[0] == '0')) return FALSE;
++    return adevid != kAudioObjectUnknown && adevid == get_default_output();
++}
++
++static AudioDeviceID stream_device(const struct coreaudio_stream *stream)
+ {
++    AudioDeviceID id;
++
++    if(stream->follow_default && (id = get_default_output()) != kAudioObjectUnknown)
++        return id;
++    return stream->dev_id;
++}
++
++static AudioComponentInstance get_audiounit(EDataFlow dataflow, AudioDeviceID adevid, BOOL follow_default)
++{
+     AudioComponentInstance unit;
+     AudioComponent comp;
+     AudioComponentDescription desc;
+@@ -509,7 +547,7 @@
+ 
+     memset(&desc, 0, sizeof(desc));
+     desc.componentType = kAudioUnitType_Output;
+-    desc.componentSubType = kAudioUnitSubType_HALOutput;
++    desc.componentSubType = follow_default ? kAudioUnitSubType_DefaultOutput : kAudioUnitSubType_HALOutput;
+     desc.componentManufacturer = kAudioUnitManufacturer_Apple;
+ 
+     if(!(comp = AudioComponentFindNext(NULL, &desc))){
+@@ -545,7 +583,8 @@
+         }
+     }
+ 
+-    sc = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice,
++    /* the default output unit picks (and keeps picking) the device itself */
++    sc = follow_default ? noErr : AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice,
+             kAudioUnitScope_Global, 0, &adevid, sizeof(adevid));
+     if(sc != noErr){
+         WARN("Couldn't set audio unit device\n");
+@@ -745,6 +784,7 @@
+     stream->period = params->period;
+     stream->period_frames = muldiv(params->period, stream->fmt->nSamplesPerSec, 10000000);
+     stream->dev_id = dev_id_from_device(params->device);
++    stream->follow_default = should_follow_default(params->flow, stream->dev_id);
+     stream->flow = params->flow;
+     stream->flags = params->flags;
+     stream->share = params->share;
+@@ -753,7 +793,7 @@
+     if(params->share == AUDCLNT_SHAREMODE_EXCLUSIVE)
+         stream->bufsize_frames -= stream->bufsize_frames % stream->period_frames;
+ 
+-    if(!(stream->unit = get_audiounit(stream->flow, stream->dev_id))){
++    if(!(stream->unit = get_audiounit(stream->flow, stream->dev_id, stream->follow_default))){
+         params->result = AUDCLNT_E_DEVICE_INVALIDATED;
+         goto end;
+     }
+@@ -1129,7 +1169,7 @@
+     AudioComponentInstance unit;
+     const AudioDeviceID dev_id = dev_id_from_device(params->device);
+ 
+-    unit = get_audiounit(params->flow, dev_id);
++    unit = get_audiounit(params->flow, dev_id, FALSE);
+ 
+     converter = NULL;
+     params->result = ca_setup_audiounit(params->flow, unit, params->fmt_in, &dev_desc, &converter);
+@@ -1277,7 +1317,7 @@
+     addr.mElement = 0;
+     addr.mSelector = kAudioDevicePropertyStreams;
+ 
+-    sc = AudioObjectGetPropertyDataSize(stream->dev_id, &addr, 0, NULL, &size);
++    sc = AudioObjectGetPropertyDataSize(stream_device(stream), &addr, 0, NULL, &size);
+     if(sc != noErr){
+         WARN("Unable to get size for _Streams property: %x\n", (int)sc);
+         return osstatus_to_hresult(sc);
+@@ -1287,7 +1327,7 @@
+     if(!ids)
+         return E_OUTOFMEMORY;
+ 
+-    sc = AudioObjectGetPropertyData(stream->dev_id, &addr, 0, NULL, &size, ids);
++    sc = AudioObjectGetPropertyData(stream_device(stream), &addr, 0, NULL, &size, ids);
+     if(sc != noErr){
+         WARN("Unable to get _Streams property: %x\n", (int)sc);
+         free(ids);
+@@ -1332,7 +1372,7 @@
+     addr.mElement = 0;
+ 
+     size = sizeof(latency);
+-    sc = AudioObjectGetPropertyData(stream->dev_id, &addr, 0, NULL, &size, &latency);
++    sc = AudioObjectGetPropertyData(stream_device(stream), &addr, 0, NULL, &size, &latency);
+     if(sc != noErr){
+         WARN("Couldn't get _Latency property: %x\n", (int)sc);
+         os_unfair_lock_unlock(&stream->lock);
+@@ -1755,7 +1795,7 @@
+         kAudioObjectPropertyElementMain
+     };
+ 
+-    sc = AudioObjectSetPropertyData(stream->dev_id, &prop_addr, 0, NULL, sizeof(float), &level);
++    sc = AudioObjectSetPropertyData(stream_device(stream), &prop_addr, 0, NULL, sizeof(float), &level);
+     if (sc == noErr)
+         level = 1.0f;
+     else
+@@ -1766,7 +1806,7 @@
+ 
+         prop_addr.mElement = i;
+ 
+-        sc = AudioObjectSetPropertyData(stream->dev_id, &prop_addr, 0, NULL, sizeof(float), &vol);
++        sc = AudioObjectSetPropertyData(stream_device(stream), &prop_addr, 0, NULL, sizeof(float), &vol);
+         if (sc != noErr) {
+             WARN("Couldn't set channel #%u volume: %x\n", i, (int)sc);
+         }
