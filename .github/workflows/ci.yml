@@ -13,7 +13,7 @@ jobs:
     name: CLI
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Syntax check
         run: zsh -n launcher/cli/leyline && zsh -n launcher/build-app.sh
       - name: Tests
@@ -23,7 +23,7 @@ jobs:
     name: App
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Toolchain
         run: swift --version
       - name: Build Leyline.app
