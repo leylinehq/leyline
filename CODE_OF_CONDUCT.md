@@ -18,6 +18,6 @@ Leyline is a place for people who like making games run. We want it to be a good
 
 ## Enforcement
 
-Maintainers may edit or remove comments, issues and contributions that break these rules, and may block people who keep breaking them. To report a problem, open a private [security advisory](https://github.com/realwuji/leyline/security/advisories/new) and say it's a conduct report, or contact a maintainer through their GitHub profile.
+Maintainers may edit or remove comments, issues and contributions that break these rules, and may block people who keep breaking them. To report a problem, open a private [security advisory](https://github.com/leylinehq/leyline/security/advisories/new) and say it's a conduct report, or contact a maintainer through their GitHub profile.
 
 This page is short on purpose. If something isn't covered, use judgement: would this make the project better for the people in it?

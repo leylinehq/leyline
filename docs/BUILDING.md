@@ -82,4 +82,4 @@ Then follow [INSTALL.md](INSTALL.md) from "Point Leyline at your runtime".
 
 ## Getting help
 
-If a step fails, open an [issue](https://github.com/realwuji/leyline/issues/new/choose) with the failing command and its output.
+If a step fails, open an [issue](https://github.com/leylinehq/leyline/issues/new/choose) with the failing command and its output.

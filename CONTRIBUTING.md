@@ -4,8 +4,8 @@ Thank you for wanting to help. Leyline is small and young, so a good report or a
 
 ## The quickest ways to help
 
-- **Test a game and tell us how it went.** Use the [compatibility report form](https://github.com/realwuji/leyline/issues/new?template=compatibility_report.yml). Include the log from **Show Log**.
-- **Report a bug.** Use the [bug form](https://github.com/realwuji/leyline/issues/new?template=bug_report.yml). Say what you did, what you expected and what happened.
+- **Test a game and tell us how it went.** Use the [compatibility report form](https://github.com/leylinehq/leyline/issues/new?template=compatibility_report.yml). Include the log from **Show Log**.
+- **Report a bug.** Use the [bug form](https://github.com/leylinehq/leyline/issues/new?template=bug_report.yml). Say what you did, what you expected and what happened.
 - **Improve the docs.** If a step in [INSTALL.md](docs/INSTALL.md) confused you, it confuses others.
 
 ## Ground rules

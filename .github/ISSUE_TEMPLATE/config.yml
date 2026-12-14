@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Read the docs first
-    url: https://github.com/realwuji/leyline/tree/main/docs
+    url: https://github.com/leylinehq/leyline/tree/main/docs
     about: Install, build, CLI and game-file guides.
   - name: Report a security problem privately
-    url: https://github.com/realwuji/leyline/security/advisories/new
+    url: https://github.com/leylinehq/leyline/security/advisories/new
     about: Please don't open a public issue for a vulnerability.

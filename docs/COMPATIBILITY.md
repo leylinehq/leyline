@@ -24,4 +24,4 @@ Leyline doesn't bypass anti-cheat and doesn't spoof hardware, and we won't accep
 
 ## Report a game
 
-Tried a game? [Tell us how it went](https://github.com/realwuji/leyline/issues/new?template=compatibility_report.yml). The form asks for the rating, backend, Mac model, macOS version and what you changed. A report with a log from **Show Log** is worth ten without.
+Tried a game? [Tell us how it went](https://github.com/leylinehq/leyline/issues/new?template=compatibility_report.yml). The form asks for the rating, backend, Mac model, macOS version and what you changed. A report with a log from **Show Log** is worth ten without.

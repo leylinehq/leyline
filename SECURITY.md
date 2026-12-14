@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please don't open a public issue for a security problem. Use GitHub's private reporting instead: go to the [Security tab](https://github.com/realwuji/leyline/security/advisories/new) and choose **Report a vulnerability**. We will reply as soon as we can, and credit you if you want that.
+Please don't open a public issue for a security problem. Use GitHub's private reporting instead: go to the [Security tab](https://github.com/leylinehq/leyline/security/advisories/new) and choose **Report a vulnerability**. We will reply as soon as we can, and credit you if you want that.
 
 ## What's in scope
 

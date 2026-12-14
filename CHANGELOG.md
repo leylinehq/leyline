@@ -25,5 +25,5 @@ The first public release. We built it to run one game properly first.
 - The app is ad-hoc signed, not notarized.
 - One game is rated: Blood Strike, Playable.
 
-[Unreleased]: https://github.com/realwuji/leyline/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/realwuji/leyline/releases/tag/v0.1.0
+[Unreleased]: https://github.com/leylinehq/leyline/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/leylinehq/leyline/releases/tag/v0.1.0

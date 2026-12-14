@@ -13,15 +13,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/realwuji/leyline/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/realwuji/leyline?include_prereleases&style=flat-square&color=FF7A2E&labelColor=17151A"></a>
-  <a href="https://github.com/realwuji/leyline/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/realwuji/leyline/ci.yml?style=flat-square&label=build&labelColor=17151A"></a>
+  <a href="https://github.com/leylinehq/leyline/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/leylinehq/leyline?include_prereleases&style=flat-square&color=FF7A2E&labelColor=17151A"></a>
+  <a href="https://github.com/leylinehq/leyline/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/leylinehq/leyline/ci.yml?style=flat-square&label=build&labelColor=17151A"></a>
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-E5267A?style=flat-square&labelColor=17151A"></a>
   <img alt="Apple Silicon, macOS 15 or later" src="https://img.shields.io/badge/Apple_Silicon-macOS_15%2B-FFB547?style=flat-square&labelColor=17151A">
 </p>
 
 <p align="center">
-  <a href="https://realwuji.github.io/leyline/">Website</a> ·
-  <a href="https://github.com/realwuji/leyline/releases/latest">Download</a> ·
+  <a href="https://leylinehq.github.io/leyline/">Website</a> ·
+  <a href="https://github.com/leylinehq/leyline/releases/latest">Download</a> ·
   <a href="docs/INSTALL.md">Install</a> ·
   <a href="docs/COMPATIBILITY.md">Compatibility</a> ·
   <a href="docs/BUILDING.md">Build it</a> ·
@@ -120,7 +120,7 @@ Details, options and the reasoning behind each are in [docs/PATCHES.md](docs/PAT
 ## Build it
 
 ```sh
-git clone https://github.com/realwuji/leyline.git
+git clone https://github.com/leylinehq/leyline.git
 cd leyline/launcher
 ./build-app.sh            # builds build/Leyline.app (needs Xcode 16 or later)
 ./build-app.sh --install  # also copies it to ~/Applications

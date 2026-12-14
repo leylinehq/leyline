@@ -14,7 +14,7 @@ Leyline is an early preview. This page gets you from nothing to a running game, 
 
 ## Get the app
 
-1. Download `Leyline-<version>.zip` from the [latest release](https://github.com/realwuji/leyline/releases/latest).
+1. Download `Leyline-<version>.zip` from the [latest release](https://github.com/leylinehq/leyline/releases/latest).
 2. Check the download against `SHA256SUMS` from the same release:
 
    ```sh
