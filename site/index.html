@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leyline: every game finds its way</title>
+  <meta name="description" content="Open-source Windows game layer for Apple Silicon Macs. A native launcher, a tuned build of Wine, and the patches that connect them.">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="style.css">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Leyline: every game finds its way">
+  <meta property="og:description" content="Open-source Windows game layer for Apple Silicon Macs.">
+  <meta property="og:url" content="https://realwuji.github.io/leyline/">
+  <meta property="og:image" content="https://realwuji.github.io/leyline/social-preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <div class="wrap">
+      <a class="brand" href="#top" aria-label="Leyline home">
+        <img class="on-dark" src="wordmark-on-dark.svg" alt="leyline" width="91" height="28">
+        <img class="on-light" src="wordmark-on-light.svg" alt="leyline" width="91" height="28">
+      </a>
+      <nav aria-label="Main">
+        <ul>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#compatibility">Compatibility</a></li>
+          <li><a href="https://github.com/realwuji/leyline/tree/main/docs">Docs</a></li>
+          <li><a class="cta" href="https://github.com/realwuji/leyline/releases/latest">Download</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="hero" id="top">
+      <div class="wrap">
+        <p class="eyebrow">Early preview · Apple Silicon · macOS 15 or later</p>
+        <h1>Every game finds its way.</h1>
+        <p class="lede">Leyline is an open-source layer that runs Windows games on your Mac. Add a game, press Play, and it runs. A native launcher, a tuned build of Wine, and the patches that connect them.</p>
+        <div class="actions">
+          <a class="btn primary" href="https://github.com/realwuji/leyline/releases/latest">Download for macOS</a>
+          <a class="btn secondary" href="https://github.com/realwuji/leyline">View on GitHub</a>
+        </div>
+        <p class="note">Free and open source, GPL-3.0-or-later.</p>
+        <div class="shot">
+          <img src="leyline-library.png" width="1700" height="1145" alt="Leyline's library: Blood Strike with its banner and logo, a Play button, and per-game settings for frame-rate cap, Game Mode, MSync and graphics backend.">
+        </div>
+        <div class="ley" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <section id="features">
+      <div class="wrap">
+        <h2>Everything a game needs, in one place</h2>
+        <p class="sub">No terminal commands and no environment variables to remember. Every setting saves as you change it.</p>
+        <div class="grid">
+          <article class="card"><span class="glyph" aria-hidden="true">◆</span><h3>One-click launch</h3><p>Your library, with real icons from each game's own program and banners from Steam's public store. Play and Quit, nothing more to learn.</p></article>
+          <article class="card"><span class="glyph" aria-hidden="true">◆</span><h3>macOS Game Mode</h3><p>Full-screen games get priority and the system trims background work. Wine doesn't do this on its own, so Leyline starts the game from a games-category app bundle.</p></article>
+          <article class="card"><span class="glyph" aria-hidden="true">◆</span><h3>A frame-rate cap that works</h3><p>D3DMetal has no limiter, so frames above your display's refresh rate only heat the Mac. Leyline paces them. The default is 60 fps.</p></article>
+          <article class="card"><span class="glyph" aria-hidden="true">◆</span><h3>Quit that means quit</h3><p>Leyline asks the game to close, ends it if it hangs, and clears what's left in its bottle, so the next launch isn't blocked.</p></article>
+          <article class="card"><span class="glyph" aria-hidden="true">◆</span><h3>Scrolling and fonts that behave</h3><p>One wheel click is one notch, with trackpad glide kept. Text in Chinese, Japanese, Korean and other scripts falls back to macOS fonts.</p></article>
+          <article class="card"><span class="glyph" aria-hidden="true">◆</span><h3>Plain files, scriptable</h3><p>Each game is one small JSON file. The <code>leyline</code> command-line tool does everything the app does, so you can script it.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section id="how" class="alt">
+      <div class="wrap">
+        <h2>How it works</h2>
+        <p class="sub">Three parts, each doing one job.</p>
+        <ol class="steps">
+          <li><h3>The launcher</h3><p>Leyline.app is a native SwiftUI app. It keeps your library and hands every launch to the command-line tool.</p></li>
+          <li><h3>The launch path</h3><p>The <code>leyline</code> tool prepares the environment from the game's settings, starts it, and cleans up when it ends.</p></li>
+          <li><h3>The patches</h3><p>Ten small patches to CodeWeavers' open-source Wine tree add Game Mode, the frame-rate cap, scrolling, fonts and shader fixes.</p></li>
+        </ol>
+        <ul class="layers" aria-label="The stack, from launcher to hardware">
+          <li><strong>Leyline.app</strong><span>SwiftUI library</span></li>
+          <li><strong>leyline</strong><span>one launch path</span></li>
+          <li><strong>Wine 11</strong><span>CrossOver 26.3 source and Leyline patches</span></li>
+          <li><strong>D3DMetal or wined3d</strong><span>graphics translation</span></li>
+          <li><strong>Metal</strong><span>your Mac's GPU</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="compatibility">
+      <div class="wrap">
+        <h2>Compatibility, honestly</h2>
+        <p class="sub">Every game gets one of these ratings, and a rating always says what it was tested on. We say Broken when a game is broken.</p>
+        <ul class="legend" aria-label="Ratings">
+          <li class="s flawless">◆ Flawless</li>
+          <li class="s playable">◈ Playable</li>
+          <li class="s tweaks">◇ Needs tweaks</li>
+          <li class="s broken">✕ Broken</li>
+        </ul>
+        <div class="scroll"><table class="table">
+          <thead><tr><th scope="col">Game</th><th scope="col">Rating</th><th scope="col">Backend</th><th scope="col">Tested on</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Blood Strike</th><td class="s playable">◈ Playable</td><td>D3DMetal</td><td>MacBook Air (M4), macOS 27, December 2026</td></tr>
+          </tbody>
+        </table></div>
+        <p class="small">That's one game. Leyline is an early preview and we would rather list one honest row than many guesses. <a href="https://github.com/realwuji/leyline/issues/new?template=compatibility_report.yml">Tell us how a game ran.</a></p>
+      </div>
+    </section>
+
+    <section class="alt">
+      <div class="wrap">
+        <h2>What we won't do</h2>
+        <p class="sub">Some lines we hold on purpose.</p>
+        <div class="rules">
+          <article class="card"><h3>No anti-cheat bypasses</h3><p>If a game's anti-cheat doesn't work on Wine, Leyline says so. It doesn't spoof hardware, and a change that does is turned away.</p></article>
+          <article class="card"><h3>No redistributing Apple's D3DMetal</h3><p>You download the Game Porting Toolkit from Apple and point Leyline at it. Nothing of Apple's is copied into the app.</p></article>
+          <article class="card"><h3>No borrowed compatibility data</h3><p>We don't copy CrossOver's proprietary compatibility database. Leyline's rules come from testing games and are written by us.</p></article>
+          <article class="card"><h3>No promises we haven't tested</h3><p>Ratings come with the Mac and date they were tested on. If we haven't tried it, it says Untested.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq">
+      <div class="wrap">
+        <h2 style="margin-bottom:32px">Questions</h2>
+        <details><summary>Is it free?</summary><p>Yes. The launcher and command-line tool are GPL-3.0-or-later, and the Wine patches are LGPL-2.1-or-later, like Wine.</p></details>
+        <details><summary>Which Macs does it run on?</summary><p>Macs with Apple silicon, on macOS 15 or later. The Wine runtime is x86_64 and runs under Rosetta 2.</p></details>
+        <details><summary>Can I download it and play right now?</summary><p>Not quite. The launcher is ready, but the Wine runtime isn't distributed yet: you build it from source with a scripted recipe. It's the first thing on the roadmap.</p></details>
+        <details><summary>Why do I need Apple's Game Porting Toolkit?</summary><p>D3DMetal, the fastest graphics backend, is Apple's, and Leyline can't ship it. You download the toolkit from Apple and point Leyline at it. Without it, you can use the slower <code>wined3d</code> backend.</p></details>
+        <details><summary>Does it work with games that use anti-cheat?</summary><p>That depends on the game. Leyline doesn't bypass anti-cheat or fake hardware, so a game whose anti-cheat refuses to run on Wine is rated Broken.</p></details>
+        <details><summary>Is the app safe?</summary><p>You can read all of it. The app is ad-hoc signed and not notarized, so macOS asks you to confirm the first launch. Its only network requests fetch game artwork from Steam. Check your download against the published checksums.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <div>
+        <img class="on-dark" src="wordmark-on-dark.svg" alt="leyline" width="84" height="26">
+        <img class="on-light" src="wordmark-on-light.svg" alt="leyline" width="84" height="26">
+        <p>Open-source Windows game layer for Apple Silicon Macs.</p>
+        <p>Wine, CrossOver, Apple, Metal, DirectX, Windows, Steam and the names of games are trademarks of their owners. Leyline is not affiliated with or endorsed by any of them. Game artwork belongs to its owners.</p>
+      </div>
+      <div>
+        <ul>
+          <li><a href="https://github.com/realwuji/leyline">GitHub</a></li>
+          <li><a href="https://github.com/realwuji/leyline/releases">Releases</a></li>
+          <li><a href="https://github.com/realwuji/leyline/blob/main/docs/INSTALL.md">Install</a></li>
+          <li><a href="https://github.com/realwuji/leyline/blob/main/docs/BUILDING.md">Build it</a></li>
+          <li><a href="https://github.com/realwuji/leyline/blob/main/CONTRIBUTING.md">Contribute</a></li>
+          <li><a href="https://github.com/realwuji/leyline/blob/main/CHANGELOG.md">Changelog</a></li>
+        </ul>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

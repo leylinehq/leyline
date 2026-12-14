@@ -1,0 +1,234 @@
+From: Leyline
+Subject: [PATCH] ntdll: Start listed games from a games-category app bundle for macOS Game Mode.
+
+macOS only grants Game Mode to a process with a LaunchServices bundle
+record whose Info.plist declares it a game; Wine processes run from a bare
+loader binary, so lsappinfo reports bundleID=NULL and Game Mode never
+engages (CrossOver has the same gap). Extending CW HACK 22144, when
+LEYLINE_GAME_BUNDLE lists the exe (names with or without .exe, or "1" for
+every exe except Wine system programs), the loader is hard-linked to
+$TMPDIR/winetemp-.../<Name>.app/Contents/MacOS/<Name> next to a generated
+Info.plist (public.app-category.games, LSSupportsGameMode) and a verified
+ntdll.so link. Tested: gamepolicyd labels such a process a game
+("labelReason=LSSupportsGameMode"). Falls back to the plain link or the
+real loader on any failure. The plist is written with plain syscalls
+(runs after fork) and atomically; concurrent launches are safe.
+
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -640,12 +640,191 @@
+     return NULL;
+ }
+ 
+-static void replace_wineloader_path_with_link(char **wineloader_path, const char *image_path)
++/* Leyline: macOS only grants Game Mode to an app with a LaunchServices bundle
++ * record whose Info.plist declares it a game; a bare loader binary has none
++ * (lsappinfo reports bundleID=NULL). With LEYLINE_GAME_BUNDLE set, the loader
++ * link for a matching exe is placed at <tempdir>/<Name>.app/Contents/MacOS/<Name>
++ * with a generated games-category Info.plist. Value: a colon-separated list of
++ * exe names, with or without ".exe", case-insensitive; or "1" for every exe
++ * except Wine's own system programs. Only processes started through
++ * CreateProcess are covered (e.g. a game spawned by its launcher), not the
++ * first exe of a "wine x.exe" command line. */
++#include <strings.h>
++
++static size_t exe_stem_len(const char *name, size_t len)
+ {
++    return (len > 4 && !strncasecmp(name + len - 4, ".exe", 4)) ? len - 4 : len;
++}
++
++static BOOL game_bundle_wanted(const char *exe_name)
++{
++    static const char * const system_programs[] =
++    {
++        "services", "winedevice", "plugplay", "svchost", "rpcss", "explorer", "wineboot",
++        "conhost", "rundll32", "winemenubuilder", "start", "cmd", "tabtip", NULL
++    };
++    const char *list = getenv("LEYLINE_GAME_BUNDLE"), *p, *end;
++    size_t len = exe_stem_len(exe_name, strlen(exe_name)), n;
++    int i;
++
++    if (!list || !*list || !strcmp(list, "0")) return FALSE;
++    if (!strcmp(list, "1") || !strcmp(list, "*"))
++    {
++        for (i = 0; system_programs[i]; i++)
++            if (len == strlen(system_programs[i]) && !strncasecmp(exe_name, system_programs[i], len))
++                return FALSE;
++        return TRUE;
++    }
++    for (p = list; *p; p = *end ? end + 1 : end)
++    {
++        if (!(end = strchr(p, ':'))) end = p + strlen(p);
++        n = exe_stem_len(p, end - p);
++        if (n && n == len && !strncasecmp(p, exe_name, len)) return TRUE;
++    }
++    return FALSE;
++}
++
++/* Append s to *buf with XML escaping; returns FALSE on allocation failure. */
++static BOOL append_xml(char **buf, const char *s)
++{
++    char *out;
++    size_t len = strlen(*buf), extra = 0;
++    const char *q;
++
++    for (q = s; *q; q++) extra += (*q == '&') ? 5 : (*q == '<' || *q == '>') ? 4 : 1;
++    if (!(out = realloc(*buf, len + extra + 1))) return FALSE;
++    *buf = out;
++    out += len;
++    for (q = s; *q; q++)
++    {
++        if (*q == '&') { memcpy(out, "&amp;", 5); out += 5; }
++        else if (*q == '<') { memcpy(out, "&lt;", 4); out += 4; }
++        else if (*q == '>') { memcpy(out, "&gt;", 4); out += 4; }
++        else *out++ = *q;
++    }
++    *out = 0;
++    return TRUE;
++}
++
++static BOOL append_str(char **buf, const char *s)
++{
++    size_t len = strlen(*buf), add = strlen(s);
++    char *out = realloc(*buf, len + add + 1);
++    if (!out) return FALSE;
++    memcpy(out + len, s, add + 1);
++    *buf = out;
++    return TRUE;
++}
++
++/* Make sure <dir>/ntdll.so resolves to the real ntdll.so next to the loader;
++ * loader/main.c only looks next to its own (link) path. */
++static BOOL ensure_ntdll_link(const char *wineloader_path, const char *link_path)
++{
++    char *target, *p;
++    struct stat st;
++    BOOL ret;
++
++    if (!stat(link_path, &st)) return TRUE;  /* exists and resolves */
++    if (!(target = malloc(strlen(wineloader_path) + sizeof("/ntdll.so")))) return FALSE;
++    strcpy(target, wineloader_path);
++    if ((p = strrchr(target, '/'))) *p = 0;
++    strcat(target, "/ntdll.so");
++    unlink(link_path);  /* dangling, e.g. after the install directory moved */
++    ret = !symlink(target, link_path) && !stat(link_path, &st);
++    free(target);
++    return ret;
++}
++
++static char *create_bundle_link(const char *wineloader_path, const char *exe_name)
++{
++    char *base = create_tempdir(wineloader_path);   /* ends with '/' */
++    char *name = NULL, *app = NULL, *contents = NULL, *macos = NULL, *plist = NULL, *tmp = NULL;
++    char *linkpath = NULL, *ntdll_dst = NULL, *bundle_id = NULL, *xml = NULL, *p;
++    size_t xml_len;
++    int fd;
++
++    if (!base) return NULL;
++    /* "Game.exe" -> bundle "Game.app", executable "Game", id org.leyline.app.Game */
++    if (!(name = strndup(exe_name, exe_stem_len(exe_name, strlen(exe_name))))) goto fail;
++    if (asprintf(&app, "%s%s.app", base, name) < 0) { app = NULL; goto fail; }
++    if (asprintf(&contents, "%s/Contents", app) < 0) { contents = NULL; goto fail; }
++    if (asprintf(&macos, "%s/MacOS", contents) < 0) { macos = NULL; goto fail; }
++    if (asprintf(&plist, "%s/Info.plist", contents) < 0) { plist = NULL; goto fail; }
++    if (asprintf(&linkpath, "%s/%s", macos, name) < 0) { linkpath = NULL; goto fail; }
++    if (asprintf(&ntdll_dst, "%s/ntdll.so", macos) < 0) { ntdll_dst = NULL; goto fail; }
++    if (asprintf(&tmp, "%s.%d", plist, (int)getpid()) < 0) { tmp = NULL; goto fail; }
++    if (strlen(linkpath) >= MAX_PATH) goto fail;
++
++    mkdir(app, 0700);
++    mkdir(contents, 0700);
++    mkdir(macos, 0700);
++
++    if (!(bundle_id = strdup(name))) goto fail;
++    for (p = bundle_id; *p; p++)
++        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') ||
++              *p == '.' || *p == '-')) *p = '-';
++
++    /* Always rewrite the plist: the tempdir is keyed on the loader binary, not on
++     * ntdll.so, so a stale plist from an older template would otherwise survive.
++     * Built in memory and written with plain syscalls: this runs after fork(). */
++    if (!(xml = strdup("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
++                       "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
++                       "<plist version=\"1.0\">\n<dict>\n"
++                       "  <key>CFBundleAllowMixedLocalizations</key><true/>\n"
++                       "  <key>CFBundleDevelopmentRegion</key><string>English</string>\n"
++                       "  <key>CFBundleExecutable</key><string>"))) goto fail;
++    if (!append_xml(&xml, name) ||
++        !append_str(&xml, "</string>\n  <key>CFBundleIdentifier</key><string>org.leyline.app.") ||
++        !append_str(&xml, bundle_id) ||
++        !append_str(&xml, "</string>\n  <key>CFBundleName</key><string>") ||
++        !append_xml(&xml, name) ||
++        !append_str(&xml, "</string>\n"
++              "  <key>CFBundlePackageType</key><string>APPL</string>\n"
++              "  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>\n"
++              "  <key>CFBundleShortVersionString</key><string>" PACKAGE_VERSION "</string>\n"
++              "  <key>CFBundleVersion</key><string>" PACKAGE_VERSION "</string>\n"
++              "  <key>NSPrincipalClass</key><string>WineApplication</string>\n"
++              "  <key>NSHighResolutionCapable</key><true/>\n"
++              /* as in wine_info.plist: winemac makes the process foreground itself */
++              "  <key>LSUIElement</key><string>1</string>\n"
++              "  <key>LSApplicationCategoryType</key><string>public.app-category.games</string>\n"
++              "  <key>LSSupportsGameMode</key><true/>\n"
++              "</dict>\n</plist>\n"))
++        goto fail;
++    xml_len = strlen(xml);
++    if ((fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600)) == -1) goto fail;
++    if (write(fd, xml, xml_len) != (ssize_t)xml_len) { close(fd); unlink(tmp); goto fail; }
++    close(fd);
++    if (rename(tmp, plist)) { unlink(tmp); goto fail; }  /* atomic against concurrent launches */
++
++    if (!ensure_ntdll_link(wineloader_path, ntdll_dst)) goto fail;
++
++    /* A hard link keeps the executable path inside the bundle; a symlink would
++     * resolve back to the real loader and lose the bundle, so don't fall back to one.
++     * EEXIST from a concurrent launch is fine: it is a link to the same loader. */
++    if (link(wineloader_path, linkpath) && errno != EEXIST) goto fail;
++
++    free(base); free(name); free(app); free(contents); free(macos); free(plist);
++    free(tmp); free(ntdll_dst); free(bundle_id); free(xml);
++    return linkpath;
++
++fail:
++    free(base); free(name); free(app); free(contents); free(macos); free(plist);
++    free(tmp); free(ntdll_dst); free(bundle_id); free(xml); free(linkpath);
++    return NULL;
++}
++
++static void replace_wineloader_path_with_link(char **wineloader_path, const char *image_path, BOOL allow_plain)
++{
+     char *app_name = extract_exe_name(image_path);
+     if (app_name)
+     {
+-        char *preloader_path = create_preloader_link(*wineloader_path, app_name);
++        char *preloader_path = NULL;
++
++        if (game_bundle_wanted(app_name))
++            preloader_path = create_bundle_link(*wineloader_path, app_name);
++        if (!preloader_path && allow_plain)
++            preloader_path = create_preloader_link(*wineloader_path, app_name);
+         if (preloader_path)
+         {
+             free(*wineloader_path);
+@@ -670,7 +849,7 @@
+ 
+         /* CW HACK 22144: Create and exec a more descriptively-named link to the preloader,
+          * which will show up as the icon name in the Dock. */
+-        replace_wineloader_path_with_link( &(argv[0]), image_path );
++        replace_wineloader_path_with_link( &(argv[0]), image_path, TRUE );
+ 
+         posix_spawnattr_init( &attr );
+         posix_spawnattr_setflags( &attr, POSIX_SPAWN_SETEXEC | _POSIX_SPAWN_DISABLE_ASLR );
+@@ -688,8 +867,10 @@
+      * When the preloader is not being used, WINEDLLPATH needs to be set correctly for
+      * the loader to find ntdll.so, so don't even attempt this unless WINEDLLPATH is set.
+      */
+-    if (getenv("WINEDLLPATH"))
+-        replace_wineloader_path_with_link( &(argv[1]), image_path );
++    /* Leyline: the Game Mode bundle (LEYLINE_GAME_BUNDLE) does not need WINEDLLPATH;
++     * ensure_ntdll_link() puts a verified ntdll.so next to the link instead. */
++    if (getenv("WINEDLLPATH") || getenv("LEYLINE_GAME_BUNDLE"))
++        replace_wineloader_path_with_link( &(argv[1]), image_path, getenv("WINEDLLPATH") != NULL );
+ #endif
+ 
+     execv( argv[1], argv + 1 );

@@ -1,0 +1,59 @@
+From: Leyline
+Subject: [PATCH] win32u: Link macOS system fonts into the default fallback chains.
+
+Wine's default font links name Windows CJK fonts (SimSun, MS UI Gothic,
+Gulim, Microsoft YaHei, ...) that a macOS prefix lacks, so Chinese, Japanese,
+Korean, Thai, Arabic and Indic text drew as boxes (seen in Blood Strike's chat).
+Append the macOS fonts covering those scripts to the Microsoft Sans Serif and
+Tahoma chains, which every font falls back through.
+
+--- a/dlls/win32u/font.c
++++ b/dlls/win32u/font.c
+@@ -2176,7 +2176,47 @@
+         }
+     }
+     else WARN( "could not find FontSubstitute for MS Shell Dlg\n" );
++
++#ifdef __APPLE__
++    /* Leyline: the default link chains above name Windows fonts (SimSun, MS UI Gothic,
++     * Gulim, ...) that a macOS prefix does not have, so text in those scripts falls back
++     * to nothing and draws as boxes. Every font falls back through Microsoft Sans Serif
++     * and Tahoma (create_child_font_list), so append the macOS system fonts covering
++     * the same scripts to those two chains. Families that aren't installed are skipped. */
++    {
++        static const char * const mac_fallbacks[] =
++        {
++            "Hiragino Sans GB",     /* Chinese (Simplified) */
++            "Heiti TC",             /* Chinese (Traditional) */
++            "Hiragino Sans",        /* Japanese */
++            "Apple SD Gothic Neo",  /* Korean */
++            "Thonburi",             /* Thai */
++            "Geeza Pro",            /* Arabic */
++            "Kohinoor Devanagari",  /* Hindi */
++            "Kohinoor Bangla",      /* Bengali */
++            "Arial Unicode MS",     /* broad coverage, catch-all */
++            "Apple Symbols",        /* symbols, arrows, maths letters */
++        };
++        static const WCHAR * const linked[] = { microsoft_sans_serifW, tahomaW };
++        WCHAR nameW[LF_FACESIZE];
++        struct gdi_font_family *family;
+ 
++        for (j = 0; j < ARRAY_SIZE(linked); j++)
++        {
++            if (!(font_link = add_gdi_font_link( linked[j] ))) continue;
++            for (i = 0; i < ARRAY_SIZE(mac_fallbacks); i++)
++            {
++                asciiz_to_unicode( nameW, mac_fallbacks[i] );
++                if (!(family = find_family_from_any_name( nameW ))) continue;
++                if (list_empty( get_family_face_list( family ) )) continue;
++                face = LIST_ENTRY( list_head( get_family_face_list( family ) ), struct gdi_font_face, entry );
++                add_gdi_font_link_entry( font_link, family->family_name, face->fs );
++                TRACE( "Leyline: linked %s to %s\n", debugstr_w(linked[j]), debugstr_w(family->family_name) );
++            }
++        }
++    }
++#endif
++
+     /* Explicitly add an entry for the system font, this links to Tahoma and any links
+        that Tahoma has */
+ 

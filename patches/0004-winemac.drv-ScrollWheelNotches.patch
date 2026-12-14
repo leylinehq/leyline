@@ -1,0 +1,74 @@
+From: Leyline
+Subject: [PATCH] winemac.drv: Add a ScrollWheelNotches option for Windows-style wheel input.
+
+macOS applies an acceleration curve to wheel clicks and adds inertia
+("momentum") events after a trackpad flick. Wine passes both through, so a
+single wheel click or swipe arrives as several WM_MOUSEWHEEL notches and
+games that treat each notch as one step (weapon switch, zoom) feel hyper
+sensitive. With HKCU\Software\Wine[\AppDefaults\<exe>]\Mac Driver\
+ScrollWheelNotches=y, one physical wheel click is exactly one WHEEL_DELTA,
+momentum events are dropped, and continuous devices accumulate whole notches.
+Default is off, so behaviour for other apps is unchanged.
+
+--- a/dlls/winemac.drv/macdrv_cocoa.h
++++ b/dlls/winemac.drv/macdrv_cocoa.h
+@@ -141,6 +141,7 @@
+ extern bool use_confinement_cursor_clipping;
+ extern bool cursor_clipping_locks_windows;
+ extern bool use_precise_scrolling;
++extern bool scroll_wheel_notches;
+ extern int gl_surface_mode;
+ extern CFDictionaryRef localized_strings;
+ extern bool retina_enabled;  /* Whether Retina mode is enabled via registry setting. */
+--- a/dlls/winemac.drv/macdrv_main.c
++++ b/dlls/winemac.drv/macdrv_main.c
+@@ -57,6 +57,7 @@
+ bool use_confinement_cursor_clipping = true;
+ bool cursor_clipping_locks_windows = true;
+ bool use_precise_scrolling = true;
++bool scroll_wheel_notches = false;
+ int gl_surface_mode = GL_SURFACE_IN_FRONT_OPAQUE;
+ bool retina_enabled = false;
+ bool enable_app_nap = false;
+@@ -373,6 +374,11 @@
+ 
+     if (!get_config_key(hkey, appkey, "UsePreciseScrolling", buffer, sizeof(buffer)))
+         use_precise_scrolling = IS_OPTION_TRUE(buffer[0]);
++
++    /* Leyline: Windows wheels have no acceleration or inertia; games count
++       each WM_MOUSEWHEEL as one step (weapon switch, zoom). */
++    if (!get_config_key(hkey, appkey, "ScrollWheelNotches", buffer, sizeof(buffer)))
++        scroll_wheel_notches = IS_OPTION_TRUE(buffer[0]);
+ 
+     if (!get_config_key(hkey, appkey, "OpenGLSurfaceMode", buffer, sizeof(buffer)))
+     {
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -1765,6 +1765,11 @@
+                 process = NSMouseInRect(nspoint, contentRect, NO);
+             }
+ 
++            /* Leyline: in notch mode, drop trackpad/Magic Mouse inertia ("momentum")
++               events, which otherwise keep scrolling after the fingers lift. */
++            if (process && scroll_wheel_notches && [theEvent momentumPhase] != NSEventPhaseNone)
++                process = FALSE;
++
+             if (process)
+             {
+                 macdrv_event* event;
+@@ -1816,7 +1821,14 @@
+                 x *= 6;
+                 y *= 6;
+ 
+-                if (use_precise_scrolling)
++                if (scroll_wheel_notches && !continuous)
++                {
++                    /* Leyline: one physical wheel click is one WHEEL_DELTA, ignoring
++                       the macOS acceleration curve, exactly like Windows. */
++                    event->mouse_scroll.x_scroll = (x > 0) ? 120 : (x < 0) ? -120 : 0;
++                    event->mouse_scroll.y_scroll = (y > 0) ? 120 : (y < 0) ? -120 : 0;
++                }
++                else if (use_precise_scrolling && !scroll_wheel_notches)
+                 {
+                     event->mouse_scroll.x_scroll = x;
+                     event->mouse_scroll.y_scroll = y;

@@ -1,0 +1,56 @@
+name: Compatibility report
+description: Tell us how a game ran.
+title: "[Game] "
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every report helps. We rate games honestly, so say "Broken" if it's broken. Please remove your username and account details from anything you attach.
+  - type: input
+    id: game
+    attributes:
+      label: Game
+    validations:
+      required: true
+  - type: dropdown
+    id: rating
+    attributes:
+      label: Rating
+      options:
+        - "Flawless: runs perfectly with default settings"
+        - "Playable: runs well, minor issues"
+        - "Needs tweaks: runs only with specific settings or workarounds"
+        - "Broken: doesn't run or can't be played"
+    validations:
+      required: true
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Graphics backend
+      options:
+        - D3DMetal
+        - wined3d
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS
+      placeholder: "MacBook Air (M4), macOS 27"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: What you changed and what you saw
+      description: Settings, workarounds, glitches, performance, and anything about anti-cheat or voice chat.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (optional)
+      description: The game's ••• menu, then Show Log.
+      render: text

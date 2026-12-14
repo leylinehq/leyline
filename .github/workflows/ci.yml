@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    name: CLI
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax check
+        run: zsh -n launcher/cli/leyline && zsh -n launcher/build-app.sh
+      - name: Tests
+        run: launcher/tests/cli.zsh
+
+  app:
+    name: App
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: swift --version
+      - name: Build Leyline.app
+        run: launcher/build-app.sh
+      - name: Check the bundle
+        run: |
+          plutil -lint launcher/build/Leyline.app/Contents/Info.plist
+          test -x launcher/build/Leyline.app/Contents/MacOS/Leyline
+          test -x launcher/build/Leyline.app/Contents/Resources/leyline
+          codesign --verify --deep launcher/build/Leyline.app

@@ -1,0 +1,73 @@
+From: Leyline
+Subject: [PATCH] winemac.drv: Keep trackpad glide in ScrollWheelNotches mode.
+
+Dropping momentum events made trackpad scrolling stop dead when the fingers
+lift. Feed them through the same notch accumulator instead, scaled by the
+ScrollMomentum registry value in percent (default 100, 0 drops them).
+
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -1765,9 +1765,10 @@
+                 process = NSMouseInRect(nspoint, contentRect, NO);
+             }
+ 
+-            /* Leyline: in notch mode, drop trackpad/Magic Mouse inertia ("momentum")
+-               events, which otherwise keep scrolling after the fingers lift. */
+-            if (process && scroll_wheel_notches && [theEvent momentumPhase] != NSEventPhaseNone)
++            /* Leyline: in notch mode, trackpad/Magic Mouse inertia ("momentum") events
++               are scaled by ScrollMomentum percent; 0 drops them. */
++            if (process && scroll_wheel_notches && !scroll_momentum_percent &&
++                [theEvent momentumPhase] != NSEventPhaseNone)
+                 process = FALSE;
+ 
+             if (process)
+@@ -1821,6 +1822,14 @@
+                 x *= 6;
+                 y *= 6;
+ 
++                if (scroll_wheel_notches && [theEvent momentumPhase] != NSEventPhaseNone)
++                {
++                    /* Leyline: the glide goes through the same notch accumulator as
++                       finger movement, so it decelerates in whole notches. */
++                    x = x * scroll_momentum_percent / 100;
++                    y = y * scroll_momentum_percent / 100;
++                }
++
+                 if (scroll_wheel_notches && !continuous)
+                 {
+                     /* Leyline: one physical wheel click is one WHEEL_DELTA, ignoring
+--- a/dlls/winemac.drv/macdrv_main.c
++++ b/dlls/winemac.drv/macdrv_main.c
+@@ -58,6 +58,7 @@
+ bool cursor_clipping_locks_windows = true;
+ bool use_precise_scrolling = true;
+ bool scroll_wheel_notches = false;
++int scroll_momentum_percent = 100;
+ int gl_surface_mode = GL_SURFACE_IN_FRONT_OPAQUE;
+ bool retina_enabled = false;
+ bool enable_app_nap = false;
+@@ -380,6 +381,14 @@
+     if (!get_config_key(hkey, appkey, "ScrollWheelNotches", buffer, sizeof(buffer)))
+         scroll_wheel_notches = IS_OPTION_TRUE(buffer[0]);
+ 
++    /* Leyline: how much of the trackpad's inertial glide to keep in notch mode,
++       in percent (0 = stop as soon as the fingers lift). */
++    if (!get_config_key(hkey, appkey, "ScrollMomentum", buffer, sizeof(buffer)))
++    {
++        int v = atoi(buffer);
++        scroll_momentum_percent = v < 0 ? 0 : v > 200 ? 200 : v;
++    }
++
+     if (!get_config_key(hkey, appkey, "OpenGLSurfaceMode", buffer, sizeof(buffer)))
+     {
+         static const WCHAR transparentW[] = {'t','r','a','n','s','p','a','r','e','n','t',0};
+--- a/dlls/winemac.drv/macdrv_cocoa.h
++++ b/dlls/winemac.drv/macdrv_cocoa.h
+@@ -142,6 +142,7 @@
+ extern bool cursor_clipping_locks_windows;
+ extern bool use_precise_scrolling;
+ extern bool scroll_wheel_notches;
++extern int scroll_momentum_percent;
+ extern int gl_surface_mode;
+ extern CFDictionaryRef localized_strings;
+ extern bool retina_enabled;  /* Whether Retina mode is enabled via registry setting. */

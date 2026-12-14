@@ -1,0 +1,1 @@
+The macOS app icon: the mark on a dark rounded square (macOS 824/1024 grid, radius 185) with a `rune` glow behind the waystone. `icon.svg` is the source; `icon.png` the 1024px export. The repo also ships `brand/icon/Leyline.icns` (all sizes; 64px and below use the small variant).

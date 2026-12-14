@@ -1,0 +1,83 @@
+From: Leyline
+Subject: [PATCH] winemac.drv: Draw the rounded app-icon mask instead of loading it from a bundle.
+
+CW Hack 25964 masks Windows app icons to the macOS icon shape, but only when
+CX_ROOT points at a bundle containing app-icon-roundrect-mask.png; otherwise
+Dock icons stay square. Generate a superellipse (n=5) mask on the standard
+1024 grid (824 body at 100,100) when no mask file exists.
+LEYLINE_SQUARE_APP_ICONS=1 keeps square icons.
+
+--- a/dlls/winemac.drv/cocoa_icon_utils.m	2026-12-13 22:32:38
++++ b/dlls/winemac.drv/cocoa_icon_utils.m	2026-12-13 22:23:09
+@@ -22,6 +22,7 @@
+ 
+ #include "config.h"
+ #import "cocoa_icon_utils.h"
++#include <math.h>
+ 
+ #pragma GCC diagnostic ignored "-Wdeclaration-after-statement"
+ 
+@@ -76,6 +77,37 @@
+     return pct;
+ }
+ 
++/* Leyline: draw the macOS app-icon shape ourselves instead of requiring a mask
++   PNG shipped inside a product bundle. The shape is a superellipse
++   (|x|^n + |y|^n = 1, n = 5), which closely follows the continuous-curvature
++   "squircle" of macOS icons, placed on the standard 1024 grid at (100, 100)
++   with an 824x824 body. */
+++ (NSImage *)generatedRoundrectMaskImage
++{
++    static const CGFloat dim = 1024, inset = 100, exponent = 5.0;
++    static const int steps = 720;
++    CGFloat half = (dim - 2 * inset) / 2, cx = dim / 2, cy = dim / 2;
++    NSBezierPath *path = [NSBezierPath bezierPath];
++
++    for (int i = 0; i < steps; i++)
++    {
++        double t = 2 * M_PI * i / steps, c = cos(t), s = sin(t);
++        CGFloat x = cx + half * copysign(pow(fabs(c), 2.0 / exponent), c);
++        CGFloat y = cy + half * copysign(pow(fabs(s), 2.0 / exponent), s);
++        if (i == 0) [path moveToPoint:NSMakePoint(x, y)];
++        else [path lineToPoint:NSMakePoint(x, y)];
++    }
++    [path closePath];
++
++    NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(dim, dim)];
++    [image lockFocusFlipped:NO];
++    [[NSGraphicsContext currentContext] setShouldAntialias:YES];
++    [NSColor.whiteColor setFill];
++    [path fill];
++    [image unlockFocus];
++    return image;
++}
++
+ + (NSImage *)roundrectMaskImage
+ {
+     static NSImage *image = nil;
+@@ -83,15 +115,16 @@
+ 
+     dispatch_once(&onceToken, ^{
+         const char *cx_root = getenv("CX_ROOT");
+-        if (!cx_root || !cx_root[0])
+-            return;
+-
+-        NSURL *url = [NSURL fileURLWithFileSystemRepresentation:cx_root isDirectory:YES relativeToURL:nil];
+-        url = [[url URLByDeletingLastPathComponent] URLByDeletingLastPathComponent];
+-        url = [url URLByAppendingPathComponent:@"Resources" isDirectory:YES];
+-        url = [url URLByAppendingPathComponent:@"app-icon-roundrect-mask.png"];
+-
+-        image = [[NSImage alloc] initWithContentsOfURL:url];
++        if (cx_root && cx_root[0])
++        {
++            NSURL *url = [NSURL fileURLWithFileSystemRepresentation:cx_root isDirectory:YES relativeToURL:nil];
++            url = [[url URLByDeletingLastPathComponent] URLByDeletingLastPathComponent];
++            url = [url URLByAppendingPathComponent:@"Resources" isDirectory:YES];
++            url = [url URLByAppendingPathComponent:@"app-icon-roundrect-mask.png"];
++            image = [[NSImage alloc] initWithContentsOfURL:url];
++        }
++        if (!image && !getenv("LEYLINE_SQUARE_APP_ICONS"))
++            image = [self generatedRoundrectMaskImage];
+     });
+ 
+     return image;

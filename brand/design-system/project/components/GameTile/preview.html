@@ -1,0 +1,9 @@
+<!-- @dsCard group="Library" height=380 subtitle="Placeholder art, selected and broken states" -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Manrope:wght@400;600;700&family=JetBrains+Mono&display=swap">
+<div id="root" style="padding:16px;background:var(--surface);display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start"></div>
+<script>
+const { GameTile } = window.Leyline; const h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null,
+  h(GameTile, { title: 'Blood Strike', rating: 'playable', backend: 'D3DMetal', selected: true, onPlay(){}, onSettings(){} }),
+  h(GameTile, { title: 'Untitled shooter', rating: 'broken', backend: 'DXMT', onPlay(){} })));
+</script>

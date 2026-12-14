@@ -1,0 +1,60 @@
+#!/bin/zsh
+# Builds Leyline.app from the Swift package and the leyline CLI.
+#   ./build-app.sh            → build/Leyline.app
+#   ./build-app.sh --install  → also copies it to ~/Applications
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+HERE=${0:A:h}
+REPO=${HERE:h}
+OUT=$HERE/build/Leyline.app
+VERSION=0.1.0
+
+cd "$HERE/app"
+swift build -c release
+BIN=$(swift build -c release --show-bin-path)/Leyline
+
+rm -rf "$OUT"
+mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
+cp "$BIN" "$OUT/Contents/MacOS/Leyline"
+cp "$HERE/cli/leyline" "$OUT/Contents/Resources/leyline"
+chmod +x "$OUT/Contents/Resources/leyline"
+cp "$REPO/brand/icon/Leyline.icns" "$OUT/Contents/Resources/Leyline.icns"
+
+cat > "$OUT/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleExecutable</key><string>Leyline</string>
+  <key>CFBundleIconFile</key><string>Leyline</string>
+  <key>CFBundleIdentifier</key><string>org.leyline.Leyline</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleName</key><string>Leyline</string>
+  <key>CFBundleDisplayName</key><string>Leyline</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <!-- Games launched from Leyline count as Leyline for macOS privacy. Without these strings
+       macOS aborts a game the moment it opens the mic (voice chat) or camera, and under Wine
+       that abort becomes a freeze. -->
+  <key>NSMicrophoneUsageDescription</key><string>Games you play through Leyline use the microphone for voice chat.</string>
+  <key>NSCameraUsageDescription</key><string>Games you play through Leyline may use the camera.</string>
+  <key>NSHumanReadableCopyright</key><string>Leyline is free software under the GPL-3.0-or-later.</string>
+</dict>
+</plist>
+PLIST
+
+codesign --force --sign - "$OUT/Contents/Resources/leyline" 2>/dev/null || true
+codesign --force --sign - "$OUT"
+echo "built: $OUT"
+
+if [[ ${1:-} == --install ]]; then
+  mkdir -p "$HOME/Applications"
+  rm -rf "$HOME/Applications/Leyline.app"
+  cp -R "$OUT" "$HOME/Applications/Leyline.app"
+  echo "installed: $HOME/Applications/Leyline.app"
+fi

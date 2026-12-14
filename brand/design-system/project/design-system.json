@@ -1,0 +1,126 @@
+{
+  "v": 3,
+  "layout": "files",
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-13T12:00:00Z"
+  },
+  "title": "Leyline",
+  "namespace": "Leyline",
+  "libraries": [
+    {
+      "name": "react",
+      "version": "18"
+    },
+    {
+      "name": "react-dom",
+      "version": "18"
+    }
+  ],
+  "sections": {},
+  "groups": [
+    "Logos",
+    "App icon",
+    "Social"
+  ],
+  "assetGroups": {
+    "Logos": {
+      "name": "Logos",
+      "tile": "l",
+      "order": [
+        "mark.svg",
+        "mark-small.svg",
+        "mark-mono-dark.svg",
+        "mark-mono-light.svg",
+        "wordmark-on-dark.png",
+        "wordmark-on-light.png"
+      ],
+      "files": {
+        "mark.svg": {
+          "name": "mark.svg",
+          "blob": "8036cd81435d743036f80ff68ac121ba",
+          "size": 860,
+          "type": "image/svg+xml"
+        },
+        "mark-small.svg": {
+          "name": "mark-small.svg",
+          "blob": "ac9adbfff4c12417ff61d3abf00ef5cd",
+          "size": 735,
+          "type": "image/svg+xml"
+        },
+        "mark-mono-dark.svg": {
+          "name": "mark-mono-dark.svg",
+          "blob": "b6b50e8c43d0b4ed31ef74aa0916d655",
+          "size": 501,
+          "type": "image/svg+xml"
+        },
+        "mark-mono-light.svg": {
+          "name": "mark-mono-light.svg",
+          "blob": "f3de730fb7f8fb092ab01fb491a9a301",
+          "size": 501,
+          "type": "image/svg+xml"
+        },
+        "wordmark-on-dark.png": {
+          "name": "wordmark-on-dark.png",
+          "blob": "51584d822142d3746d57ec757620ef8d",
+          "size": 19767,
+          "type": "image/png"
+        },
+        "wordmark-on-light.png": {
+          "name": "wordmark-on-light.png",
+          "blob": "8a9d96512979188ca7083098486e22a1",
+          "size": 19610,
+          "type": "image/png"
+        }
+      }
+    },
+    "App icon": {
+      "name": "App icon",
+      "tile": "m",
+      "order": [
+        "icon.svg",
+        "icon.png"
+      ],
+      "files": {
+        "icon.svg": {
+          "name": "icon.svg",
+          "blob": "28abf168791db55500b124ee4c951a93",
+          "size": 1755,
+          "type": "image/svg+xml"
+        },
+        "icon.png": {
+          "name": "icon.png",
+          "blob": "f0deb06248732796d4ecf65ddf83743c",
+          "size": 110531,
+          "type": "image/png"
+        }
+      }
+    },
+    "Social": {
+      "name": "Social",
+      "tile": "l",
+      "order": [
+        "social-preview.png"
+      ],
+      "files": {
+        "social-preview.png": {
+          "name": "social-preview.png",
+          "blob": "6c0b316ef2bb67a880ebf7f04ef23863",
+          "size": 120210,
+          "type": "image/png"
+        }
+      }
+    }
+  },
+  "blobs": {},
+  "docs": {
+    "readme": "project/README.md",
+    "sections": []
+  },
+  "lastChange": {
+    "by": "Claude",
+    "at": "2026-12-13T12:00:00Z",
+    "via": "Claude Code",
+    "note": "Initial Leyline brand system: tokens, brand book, logos, icon, Button/CompatBadge/GameTile, cover."
+  }
+}

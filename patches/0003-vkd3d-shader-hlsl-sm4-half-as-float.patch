@@ -1,0 +1,157 @@
+From: Leyline
+Subject: [PATCH] vkd3d-shader/hlsl: Generate SM4 code for half arithmetic as float.
+
+Native d3dcompiler treats "half" as 32-bit float from shader model 4 on.
+vkd3d-shader keeps half distinct (needed for overload resolution) but its
+SM4 expression lowering only accepted HLSL_TYPE_FLOAT, so SM4/SM5 shaders
+doing arithmetic on half aborted ("SM4 half3 multiplication expression").
+Blood Strike compiles such shaders at runtime (PbrPixelShading) and hits a
+fatal assert when that fails; CrossOver 26.3 has the same bug. Map half to
+float when choosing SM4 opcodes.
+
+--- a/libs/vkd3d/libs/vkd3d-shader/hlsl_codegen.c	2026-01-13 15:56:07
++++ b/libs/vkd3d/libs/vkd3d-shader/hlsl_codegen.c	2026-12-13 22:29:33
+@@ -11275,6 +11275,17 @@
+     vsir_src_from_hlsl_node(&ins->src[1], ctx, operand, dst_param->write_mask);
+ }
+ 
++/* Leyline: from shader model 4 on, native d3dcompiler emits "half" exactly as
++ * 32-bit "float" (reduced precision is spelled min16float there). Keep half a
++ * distinct type in the front end, so overloads on half and float still
++ * resolve, but generate the same SM4 instructions for it as for float. */
++static enum hlsl_base_type sm4_numeric_type(const struct hlsl_type *type)
++{
++    if (type->e.numeric.type == HLSL_TYPE_HALF)
++        return HLSL_TYPE_FLOAT;
++    return type->e.numeric.type;
++}
++
+ static bool sm4_generate_vsir_instr_expr(struct hlsl_ctx *ctx,
+         struct vsir_program *program, struct hlsl_ir_expr *expr, const char *dst_type_name)
+ {
+@@ -11403,7 +11414,7 @@
+             return true;
+ 
+         case HLSL_OP1_NEG:
+-            switch (dst_type->e.numeric.type)
++            switch (sm4_numeric_type(dst_type))
+             {
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_MOV, VKD3DSPSM_NEG, 0, true);
+@@ -11421,7 +11432,7 @@
+             }
+ 
+         case HLSL_OP1_RCP:
+-            switch (dst_type->e.numeric.type)
++            switch (sm4_numeric_type(dst_type))
+             {
+                 case HLSL_TYPE_FLOAT:
+                     /* SM5 comes with a RCP opcode */
+@@ -11471,7 +11482,7 @@
+             return true;
+ 
+         case HLSL_OP2_ADD:
+-            switch (dst_type->e.numeric.type)
++            switch (sm4_numeric_type(dst_type))
+             {
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_ADD, 0, 0, true);
+@@ -11504,7 +11515,7 @@
+             return true;
+ 
+         case HLSL_OP2_DIV:
+-            switch (dst_type->e.numeric.type)
++            switch (sm4_numeric_type(dst_type))
+             {
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_DIV, 0, 0, true);
+@@ -11521,7 +11532,7 @@
+             }
+ 
+         case HLSL_OP2_DOT:
+-            switch (dst_type->e.numeric.type)
++            switch (sm4_numeric_type(dst_type))
+             {
+                 case HLSL_TYPE_FLOAT:
+                     switch (expr->operands[0].node->data_type->e.numeric.dimx)
+@@ -11551,7 +11562,7 @@
+         case HLSL_OP2_EQUAL:
+             VKD3D_ASSERT(dst_type->e.numeric.type == HLSL_TYPE_BOOL);
+ 
+-            switch (src_type->e.numeric.type)
++            switch (sm4_numeric_type(src_type))
+             {
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_EQO, 0, 0, true);
+@@ -11573,7 +11584,7 @@
+         case HLSL_OP2_GEQUAL:
+             VKD3D_ASSERT(dst_type->e.numeric.type == HLSL_TYPE_BOOL);
+ 
+-            switch (src_type->e.numeric.type)
++            switch (sm4_numeric_type(src_type))
+             {
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_GEO, 0, 0, true);
+@@ -11598,7 +11609,7 @@
+         case HLSL_OP2_LESS:
+             VKD3D_ASSERT(dst_type->e.numeric.type == HLSL_TYPE_BOOL);
+ 
+-            switch (src_type->e.numeric.type)
++            switch (sm4_numeric_type(src_type))
+             {
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_LTO, 0, 0, true);
+@@ -11637,7 +11648,7 @@
+             return true;
+ 
+         case HLSL_OP3_MAD:
+-            switch (dst_type->e.numeric.type)
++            switch (sm4_numeric_type(dst_type))
+             {
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_MAD, 0, 0, true);
+@@ -11655,7 +11666,7 @@
+             }
+ 
+         case HLSL_OP2_MAX:
+-            switch (dst_type->e.numeric.type)
++            switch (sm4_numeric_type(dst_type))
+             {
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_MAX, 0, 0, true);
+@@ -11676,7 +11687,7 @@
+             }
+ 
+         case HLSL_OP2_MIN:
+-            switch (dst_type->e.numeric.type)
++            switch (sm4_numeric_type(dst_type))
+             {
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_MIN, 0, 0, true);
+@@ -11697,7 +11708,7 @@
+             }
+ 
+         case HLSL_OP2_MOD:
+-            switch (dst_type->e.numeric.type)
++            switch (sm4_numeric_type(dst_type))
+             {
+                 case HLSL_TYPE_MIN16UINT: /* FIXME: Needs minimum-precision annotations. */
+                 case HLSL_TYPE_UINT:
+@@ -11710,7 +11721,7 @@
+             }
+ 
+         case HLSL_OP2_MUL:
+-            switch (dst_type->e.numeric.type)
++            switch (sm4_numeric_type(dst_type))
+             {
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_MUL, 0, 0, true);
+@@ -11732,7 +11743,7 @@
+         case HLSL_OP2_NEQUAL:
+             VKD3D_ASSERT(dst_type->e.numeric.type == HLSL_TYPE_BOOL);
+ 
+-            switch (src_type->e.numeric.type)
++            switch (sm4_numeric_type(src_type))
+             {
+                 case HLSL_TYPE_FLOAT:
+                     generate_vsir_instr_expr_single_instr_op(ctx, program, expr, VSIR_OP_NEU, 0, 0, true);

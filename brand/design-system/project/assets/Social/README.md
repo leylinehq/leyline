@@ -1,0 +1,1 @@
+`social-preview.png` (1280×640) is the GitHub repository social preview and the default Open Graph image for the website: wordmark, tagline, description and the mark on `surface` dark with a `rune` glow and faint ley lines.

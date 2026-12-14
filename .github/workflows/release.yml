@@ -1,0 +1,60 @@
+name: Release
+
+# Push a tag like v0.1.0 to publish a release. The tag must match VERSION in launcher/build-app.sh.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the app version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          ver=$(sed -n 's/^VERSION=//p' launcher/build-app.sh)
+          if [ "$tag" != "$ver" ]; then
+            echo "Tag $tag does not match VERSION=$ver in launcher/build-app.sh" >&2
+            exit 1
+          fi
+
+      - name: Build
+        run: launcher/build-app.sh
+
+      - name: Package
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          cd launcher/build
+          ditto -c -k --sequesterRsrc --keepParent Leyline.app "Leyline-${tag}.zip"
+          shasum -a 256 "Leyline-${tag}.zip" > SHA256SUMS
+
+      - name: Release notes
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          awk -v v="$tag" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          {
+            echo
+            echo "### Install"
+            echo
+            echo "Unzip, move **Leyline.app** to Applications, and Control-click then **Open** the first time (the app is ad-hoc signed, not notarized). Check the download with \`shasum -a 256 -c SHA256SUMS\`. See [docs/INSTALL.md](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/INSTALL.md)."
+          } >> notes.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          flags=""
+          case "$tag" in 0.*|*-*) flags="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" \
+            "launcher/build/Leyline-${tag}.zip" launcher/build/SHA256SUMS \
+            --title "Leyline ${tag}" --notes-file notes.md $flags

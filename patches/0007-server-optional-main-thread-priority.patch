@@ -1,0 +1,50 @@
+From: Leyline
+Subject: [PATCH] server: Optionally raise the main thread priority on macOS.
+
+Without msync, client sync round-trips wait on the wineserver main thread,
+which runs at default priority (31) and can be preempted by background
+work. With LEYLINE_SERVER_QOS=1 the main thread gets a Mach precedence
+policy (31 -> 47). pthread_set_qos_class_self_np() cannot be used: it fails
+with EPERM in the forked daemon. Opt-in until measured.
+
+--- a/server/main.c
++++ b/server/main.c
+@@ -28,6 +28,11 @@
+ #include <stdlib.h>
+ #include <sys/time.h>
+ #include <unistd.h>
++#ifdef __APPLE__
++#include <mach/mach.h>
++#include <mach/thread_act.h>
++#include <mach/thread_policy.h>
++#endif
+ #ifdef HAVE_SYS_RESOURCE_H
+ # include <sys/resource.h>
+ #endif
+@@ -269,6 +274,26 @@
+     init_directories( load_intl_file() );
+     init_threading();
+     init_registry();
++#ifdef __APPLE__
++    /* Leyline: without msync, client sync round-trips wait on this main thread,
++     * which runs at default priority (31) and can be preempted by background
++     * work. LEYLINE_SERVER_QOS=1 raises it (opt-in while it is measured).
++     * pthread_set_qos_class_self_np() fails with EPERM in this forked daemon,
++     * so use the Mach precedence policy, as msync.c does for its pump thread. */
++    {
++        const char *qos = getenv( "LEYLINE_SERVER_QOS" );
++        if (qos && *qos && *qos != '0')
++        {
++            thread_precedence_policy_data_t prec = { 16 };  /* base 31 -> 47 */
++            mach_port_t self = mach_thread_self();
++            kern_return_t kr = thread_policy_set( self, THREAD_PRECEDENCE_POLICY,
++                                                  (thread_policy_t)&prec, THREAD_PRECEDENCE_POLICY_COUNT );
++            mach_port_deallocate( mach_task_self(), self );
++            if (kr != KERN_SUCCESS)
++                fprintf( stderr, "wineserver: cannot raise main thread priority (%d)\n", kr );
++        }
++    }
++#endif
+     main_loop();
+     return 0;
+ }

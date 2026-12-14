@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Leyline mark (one colour)">
+<title>Leyline mark (one colour)</title>
+<g>
+  <path fill="#1C1A1F" d="M176 312 L320 168 V620.4 L411.6 712 H856 L712 856 H352 L176 680 Z"/>
+  <path d="M636 258 L774 396 L636 534 L498 396 Z" fill="none" stroke="#1C1A1F" stroke-width="60" stroke-linejoin="miter"/>
+  <path d="M636 354 L678 396 L636 438 L594 396 Z" fill="#F4F1EC"/>
+</g>
+</svg>

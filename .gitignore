@@ -1,0 +1,18 @@
+# Build output
+.build/
+build/
+*.app
+*.zip
+*.dmg
+DerivedData/
+
+# macOS
+.DS_Store
+
+# Local, private
+*.log
+.env
+.claude/
+
+# Rejected logo explorations
+brand/concepts/

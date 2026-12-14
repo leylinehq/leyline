@@ -1,0 +1,12 @@
+<!-- @dsCard group="Actions" height=120 subtitle="Primary, secondary, ghost; md and lg" -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Manrope:wght@400;600;700&family=JetBrains+Mono&display=swap">
+<div id="root" style="padding:16px;background:var(--surface);display:flex;gap:12px;align-items:center;flex-wrap:wrap"></div>
+<script>
+const { Button } = window.Leyline; const h = React.createElement;
+ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null,
+  h(Button, { size: 'lg' }, 'Play Blood Strike'),
+  h(Button, null, 'Add a game'),
+  h(Button, { variant: 'secondary' }, 'Import D3DMetal'),
+  h(Button, { variant: 'ghost' }, 'Settings'),
+  h(Button, { disabled: true }, 'Installing…')));
+</script>

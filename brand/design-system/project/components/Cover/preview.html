@@ -1,0 +1,35 @@
+<!-- @dsCard height=288 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&family=Manrope:wght@400&display=swap">
+<style>
+  html, body { margin:0; }
+  .cover { position:relative; width:960px; height:288px; background:var(--surface); overflow:hidden; }
+  .cover svg { position:absolute; inset:0; }
+  .b-ink { fill:var(--ink); } .b-ember { fill:var(--ember); } .b-rune { fill:var(--rune); } .b-spark { fill:var(--spark); }
+  .cut { fill:var(--surface); }
+  .ws { fill:none; stroke:var(--spark); stroke-width:9; }
+  .r-md { rx:var(--radius-md); } .r-sm { rx:var(--radius-sm); }
+  .name { position:absolute; left:48px; bottom:72px; margin:0; max-width:440px; font-family:var(--font-display); font-weight:700;
+          font-size:100px; line-height:.92; letter-spacing:-3px; color:var(--ink); }
+  .tag { position:absolute; left:52px; bottom:40px; margin:0; max-width:440px; font-family:var(--font-body); font-size:14px; line-height:20px; color:var(--ink-muted); }
+</style>
+<div class="cover">
+<svg viewBox="0 0 960 288" width="960" height="288" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<!--
+blocks: ink 144x96 (space-12*3 x space-12*2), ember 192x160, rune 144x176 bleeding top+right, spark 48x48 (space-12); corners radius-md, spark radius-sm
+arrangement: a stair climbing the 45deg ley axis from bottom-left (x=480) to the top-right edge, like the mark's line rising to its node
+pattern: literal motif row (the brand's own ley line + waystone) - a dotted 45deg line cut out of the blocks in the ground colour, ending at a waystone diamond on the rune block; chosen because the README defines the brand by the line and the node
+scales: dot pitch 24px (space-6), dot r 3.5, waystone 56px square rotated 45deg with radius-sm, block sides multiples of space-12 / space-4
+-->
+<rect class="b-ink r-md" x="480" y="192" width="144" height="120"/>
+<rect class="b-ember r-md" x="624" y="128" width="192" height="184"/>
+<rect class="b-rune r-md" x="816" y="-24" width="168" height="200"/>
+<rect class="b-spark r-sm" x="528" y="96" width="48" height="48"/>
+<circle class="cut" cx="552.0" cy="288.0" r="3.5"/><circle class="cut" cx="569.0" cy="271.0" r="3.5"/><circle class="cut" cx="585.9" cy="254.1" r="3.5"/><circle class="cut" cx="602.9" cy="237.1" r="3.5"/><circle class="cut" cx="619.9" cy="220.1" r="3.5"/><circle class="cut" cx="636.9" cy="203.1" r="3.5"/><circle class="cut" cx="653.8" cy="186.2" r="3.5"/><circle class="cut" cx="670.8" cy="169.2" r="3.5"/><circle class="cut" cx="687.8" cy="152.2" r="3.5"/><circle class="cut" cx="704.7" cy="135.3" r="3.5"/><circle class="cut" cx="721.7" cy="118.3" r="3.5"/><circle class="cut" cx="738.7" cy="101.3" r="3.5"/><circle class="cut" cx="755.6" cy="84.4" r="3.5"/><circle class="cut" cx="772.6" cy="67.4" r="3.5"/><circle class="cut" cx="789.6" cy="50.4" r="3.5"/><circle class="cut" cx="806.6" cy="33.4" r="3.5"/><circle class="cut" cx="823.5" cy="16.5" r="3.5"/>
+<g transform="translate(888 76) rotate(45)">
+  <rect class="ws r-sm" x="-30" y="-30" width="60" height="60"/>
+  <rect class="b-spark" x="-11" y="-11" width="22" height="22"/>
+</g>
+</svg>
+<h1 class="name">Leyline</h1>
+<p class="tag">Every game finds its way.</p>
+</div>

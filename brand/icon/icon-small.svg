@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Leyline app icon (small)">
+<title>Leyline app icon (small)</title>
+<defs>
+  <linearGradient id="ley" gradientUnits="userSpaceOnUse" x1="176" y1="856" x2="856" y2="168">
+    <stop offset="0" stop-color="#FF7A2E"/><stop offset="1" stop-color="#E5267A"/>
+  </linearGradient>
+  <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#25212A"/><stop offset="1" stop-color="#141216"/>
+  </linearGradient>
+  <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="636" cy="396" r="380">
+    <stop offset="0" stop-color="#E5267A" stop-opacity="0.34"/><stop offset="1" stop-color="#E5267A" stop-opacity="0"/>
+  </radialGradient>
+  <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+</defs>
+<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)"/>
+<g clip-path="url(#sq)"><rect x="100" y="100" width="824" height="824" fill="url(#glow)"/></g>
+<rect x="101.5" y="101.5" width="821" height="821" rx="183.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="3"/>
+<g transform="translate(512 512) scale(0.84) translate(-500 -506)">
+  <path fill="url(#ley)" d="M176 312 L320 168 V620.4 L411.6 712 H856 L712 856 H352 L176 680 Z"/>
+  <path d="M636 258 L774 396 L636 534 L498 396 Z" fill="none" stroke="url(#ley)" stroke-width="60" stroke-linejoin="miter"/>
+  <path d="M636 354 L678 396 L636 438 L594 396 Z" fill="#FFB547"/>
+</g>
+</svg>

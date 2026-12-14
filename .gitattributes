@@ -1,0 +1,6 @@
+* text=auto
+*.sh text eol=lf
+launcher/cli/leyline text eol=lf
+*.patch text eol=lf
+*.png binary
+*.icns binary

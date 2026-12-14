@@ -1,0 +1,93 @@
+From: Leyline
+Subject: [PATCH] vkd3d-shader/hlsl: Lower half modulus; add isnan() and isfinite().
+
+Found by differential testing against native d3dcompiler_47 (727 shaders,
+no regressions):
+- half % half aborted with "SM4 half modulus expression" because
+  lower_float_modulus() only accepted HLSL_TYPE_FLOAT.
+- isnan() and isfinite() were not defined for any type. SM4+ tests the IEEE
+  bit pattern (as native does); earlier profiles use x != x and x - x == 0.
+
+--- a/libs/vkd3d/libs/vkd3d-shader/hlsl_codegen.c
++++ b/libs/vkd3d/libs/vkd3d-shader/hlsl_codegen.c
+@@ -5668,7 +5668,8 @@
+         return NULL;
+     if (type->class != HLSL_CLASS_SCALAR && type->class != HLSL_CLASS_VECTOR)
+         return NULL;
+-    if (type->e.numeric.type != HLSL_TYPE_FLOAT)
++    /* Leyline: half constants are stored in .f like float, so half lowers the same way. */
++    if (type->e.numeric.type != HLSL_TYPE_FLOAT && type->e.numeric.type != HLSL_TYPE_HALF)
+         return NULL;
+     btype = hlsl_get_numeric_type(ctx, type->class, HLSL_TYPE_BOOL, type->e.numeric.dimx, type->e.numeric.dimy);
+ 
+--- a/libs/vkd3d/libs/vkd3d-shader/hlsl.y
++++ b/libs/vkd3d/libs/vkd3d-shader/hlsl.y
+@@ -4149,8 +4149,58 @@
+ 
+     args[0] = params->args[0];
+     return !!add_expr(ctx, params->instrs, HLSL_OP1_ISINF, args, bool_type, loc);
++}
++
++/* Leyline: isnan()/isfinite() were missing entirely ("Function is not
++ * defined"); engine shaders use them as NaN guards. SM4+ tests the IEEE bit
++ * pattern exactly, like native; older profiles have no asuint(). */
++static bool intrinsic_float_class_test(struct hlsl_ctx *ctx, const char *name,
++        const struct parse_initializer *params, const struct vkd3d_shader_location *loc)
++{
++    struct hlsl_type *type, *bool_type;
++    struct hlsl_ir_function_decl *func;
++    const char *expr;
++    char *body;
++
++    static const char template[] =
++            "%s %s(%s x)\n"
++            "{\n"
++            "    return %s;\n"
++            "}";
++
++    if (!elementwise_intrinsic_float_convert_args(ctx, params, loc))
++        return false;
++    type = params->args[0]->data_type;
++    bool_type = hlsl_get_numeric_type(ctx, type->class, HLSL_TYPE_BOOL,
++            type->e.numeric.dimx, type->e.numeric.dimy);
++
++    if (!strcmp(name, "isnan"))
++        expr = hlsl_version_ge(ctx, 4, 0) ? "(asuint(x) & 0x7fffffff) > 0x7f800000" : "x != x";
++    else
++        expr = hlsl_version_ge(ctx, 4, 0) ? "(asuint(x) & 0x7f800000) != 0x7f800000" : "(x - x) == 0";
++
++    if (!(body = hlsl_sprintf_alloc(ctx, template, bool_type->name, name, type->name, expr)))
++        return false;
++    func = hlsl_compile_internal_function(ctx, name, body);
++    vkd3d_free(body);
++    if (!func)
++        return false;
++
++    return !!add_user_call(ctx, func, params, false, loc);
+ }
+ 
++static bool intrinsic_isfinite(struct hlsl_ctx *ctx,
++        const struct parse_initializer *params, const struct vkd3d_shader_location *loc)
++{
++    return intrinsic_float_class_test(ctx, "isfinite", params, loc);
++}
++
++static bool intrinsic_isnan(struct hlsl_ctx *ctx,
++        const struct parse_initializer *params, const struct vkd3d_shader_location *loc)
++{
++    return intrinsic_float_class_test(ctx, "isnan", params, loc);
++}
++
+ static bool intrinsic_ldexp(struct hlsl_ctx *ctx,
+         const struct parse_initializer *params, const struct vkd3d_shader_location *loc)
+ {
+@@ -5440,7 +5490,9 @@
+     {"frac",                                1, true,  intrinsic_frac},
+     {"frexp",                               2, true,  intrinsic_frexp},
+     {"fwidth",                              1, true,  intrinsic_fwidth},
++    {"isfinite",                            1, true,  intrinsic_isfinite},
+     {"isinf",                               1, true,  intrinsic_isinf},
++    {"isnan",                               1, true,  intrinsic_isnan},
+     {"ldexp",                               2, true,  intrinsic_ldexp},
+     {"length",                              1, true,  intrinsic_length},
+     {"lerp",                                3, true,  intrinsic_lerp},

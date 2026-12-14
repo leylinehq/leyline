@@ -1,0 +1,54 @@
+From: Leyline
+Subject: [PATCH] winemac.drv: Add an optional frame-rate cap for D3DMetal.
+
+D3DMetal has no frame limiter. LEYLINE_FPS_LIMIT=<fps> paces the render loop
+in WineMetalLayer nextDrawable with mach_wait_until, so a game cannot run far
+past the display's refresh rate and heat a fanless Mac into throttling.
+
+--- a/dlls/winemac.drv/d3dmetal_objc.m
++++ b/dlls/winemac.drv/d3dmetal_objc.m
+@@ -25,6 +25,8 @@
+ #import <AppKit/AppKit.h>
+ #import <QuartzCore/QuartzCore.h>
+ #import <objc/runtime.h>
++#include <mach/mach_time.h>
++#include <stdlib.h>
+ 
+ #include "macdrv_cocoa.h"
+ #import "cocoa_app.h"
+@@ -67,6 +69,35 @@
+             }
+         }
+ 
++        /* Leyline: optional frame-rate cap, LEYLINE_FPS_LIMIT=<fps>. Waiting here, before
++         * the next drawable is handed out, paces the game's render loop: it stops the
++         * GPU and CPU from running ahead (heat, then throttling, on a fanless Mac). */
++        {
++            static uint64_t period, next;
++            static int init;
++
++            if (!init)
++            {
++                const char *env = getenv("LEYLINE_FPS_LIMIT");
++                int fps = env ? atoi(env) : 0;
++                if (fps >= 10 && fps <= 1000)
++                {
++                    mach_timebase_info_data_t tb;
++                    mach_timebase_info(&tb);
++                    period = (uint64_t)(1000000000.0 / fps * tb.denom / tb.numer);
++                }
++                init = 1;
++            }
++            if (period)
++            {
++                uint64_t now = mach_absolute_time();
++                if (next > now) mach_wait_until(next);
++                /* If we fell behind by more than a frame, start over instead of
++                 * letting several frames through back to back. */
++                next = (next + period > now) ? next + period : now + period;
++            }
++        }
++
+         return [super nextDrawable];
+     }
+ 

@@ -1,0 +1,68 @@
+# Game and settings files
+
+Everything Leyline knows is plain JSON in `~/Library/Application Support/Leyline` (or `$LEYLINE_HOME`). You can read it, back it up and edit it by hand. The app keeps keys it doesn't recognise when it saves.
+
+## `config.json`
+
+```json
+{
+  "runtime": "/path/to/leyline/runtime",
+  "gptk": "/path/to/game-porting-toolkit"
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `runtime` | The folder that contains `bin/wine`. |
+| `gptk` | The Game Porting Toolkit folder that contains `external/libd3dshared.dylib` and `wine/`. Optional; needed for the D3DMetal backend. Leave it out if you don't use D3DMetal. |
+
+## `games/<id>.json`
+
+```json
+{
+  "name": "Blood Strike",
+  "prefix": "/Users/you/Leyline/Bottles/default",
+  "exe": "C:\\Program Files (x86)\\bloodstrike\\launcher.exe",
+  "workdir": "/Users/you/Leyline/Bottles/default/drive_c/Program Files (x86)/bloodstrike",
+  "processes": "BloodStrike.exe, bloodstrike\\launcher.exe",
+  "backend": "d3dmetal",
+  "rating": "playable",
+  "steam_appid": 3199170,
+  "options": {
+    "fps_limit": 60,
+    "hud": false,
+    "game_mode": true,
+    "msync": true,
+    "server_priority": true,
+    "shader_compiler": "leyline"
+  }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | Shown in the library. |
+| `prefix` | The bottle: the folder that contains `drive_c` and `system.reg`. |
+| `exe` | The Windows path of the program to start. |
+| `workdir` | Optional. The folder to start it in. Defaults to the bottle's `drive_c`. |
+| `processes` | Comma-separated program names Leyline looks for to tell the game is running. An entry may include a folder, like `bloodstrike\launcher.exe`, to tell apart generic names. Defaults to `exe`'s file name. The first one gets Game Mode. |
+| `backend` | `d3dmetal` (default) or `wined3d`. |
+| `rating` | `flawless`, `playable`, `tweaks`, `broken` or `untested`. |
+| `steam_appid` | Optional. Used only to fetch artwork. |
+| `last_played` | Written by the app, ISO 8601. |
+
+### `options`
+
+Booleans accept `true`/`false`, `1`/`0`, or `"yes"`/`"on"`. A missing option takes its default.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `fps_limit` | `60` | Frame-rate cap. `0` is off. |
+| `hud` | `false` | Show Apple's Metal HUD. |
+| `game_mode` | `true` | Start the game so macOS Game Mode can engage. |
+| `msync` | `true` | Keep thread synchronisation in shared memory. Turn it off if a game hangs at launch. |
+| `server_priority` | `true` | Raise the Wine server's thread priority. |
+| `shader_compiler` | `"leyline"` | `"leyline"` or `"microsoft"`. |
+| `microsoft_compiler_dll` | none | Path to the game's `D3DCompiler_47.dll`. Required when `shader_compiler` is `"microsoft"`. |
+| `dll_overrides` | none | Extra `WINEDLLOVERRIDES` entries, for example `dxgi=n`. |
+| `winedebug` | `fixme-all` | The `WINEDEBUG` channel list. |

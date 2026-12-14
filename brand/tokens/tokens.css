@@ -1,0 +1,17 @@
+:root {
+  --ley-ember: #FF7A2E;
+  --ley-rune: #E5267A;
+  --ley-spark: #FFB547;
+  --ley-spark-soft: #FFD98A;
+  --ley-night: #17151A;
+  --ley-night-hi: #25212A;
+  --ley-night-lo: #141216;
+  --ley-paper: #F4F1EC;
+  --ley-ink: #1C1A1F;
+  --ley-chalk: #F3EEE8;
+  --ley-mist: #A39DAA;
+  --ley-gradient: linear-gradient(45deg, #FF7A2E, #E5267A);
+  --ley-gradient-node: linear-gradient(45deg, #E5267A, #FFB547);
+  --ley-font: 'Space Grotesk', 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif;
+  --ley-font-mono: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
+}

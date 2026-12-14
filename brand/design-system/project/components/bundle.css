@@ -1,0 +1,65 @@
+/* Leyline components. Values come from tokens.css; nothing here re-declares a token. */
+.ley-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  font-family: var(--font-body); font-weight: 600; font-size: 15px; line-height: 24px;
+  border-radius: var(--radius-md); border: 1px solid transparent; cursor: pointer;
+  transition: background-color 140ms ease-out, box-shadow 140ms ease-out, transform 140ms ease-out;
+}
+.ley-btn--md { padding: var(--space-2) var(--space-4); }
+.ley-btn--lg { padding: var(--space-3) var(--space-6); font-size: 16px; }
+.ley-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ley-btn:disabled { cursor: not-allowed; opacity: .5; }
+.ley-btn--primary { background: var(--ember); color: var(--on-ember); }
+.ley-btn--primary:hover:not(:disabled) { box-shadow: var(--glow-rune); transform: translate(1px, -1px); }
+.ley-btn--secondary { background: transparent; color: var(--ink); border-color: var(--line-strong); }
+.ley-btn--secondary:hover:not(:disabled) { background: var(--surface-sunken); }
+.ley-btn--ghost { background: transparent; color: var(--ink-muted); }
+.ley-btn--ghost:hover:not(:disabled) { color: var(--ink); background: var(--surface-sunken); }
+.ley-btn__icon { display: inline-flex; }
+
+.ley-badge {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: 2px var(--space-2); border-radius: var(--radius-sm);
+  font-family: var(--font-body); font-size: 12px; line-height: 16px; font-weight: 700;
+  letter-spacing: 1px; text-transform: uppercase;
+  background: var(--surface-sunken); border: 1px solid var(--line);
+}
+.ley-badge__glyph { font-size: 12px; letter-spacing: 0; }
+.ley-badge--flawless { color: var(--status-flawless); }
+.ley-badge--playable { color: var(--status-playable); }
+.ley-badge--tweaks { color: var(--status-tweaks); background: var(--surface-raised); }
+.ley-badge--broken { color: var(--status-broken); }
+.ley-badge--untested { color: var(--ink-muted); }
+
+.ley-chip {
+  display: inline-flex; align-items: center; padding: 2px var(--space-2);
+  border-radius: var(--radius-sm); border: 1px solid var(--line-strong);
+  font-family: var(--font-body); font-size: 12px; line-height: 16px; font-weight: 700;
+  letter-spacing: 1px; text-transform: uppercase; color: var(--ink-muted);
+}
+
+.ley-tile {
+  width: 260px; background: var(--surface-raised); border: 1px solid var(--line);
+  border-radius: var(--radius-md); overflow: hidden; color: var(--ink);
+  transition: box-shadow 160ms ease-out, border-color 160ms ease-out;
+}
+.ley-tile:hover, .ley-tile.is-selected { box-shadow: var(--glow-rune); border-color: var(--rune); }
+.ley-tile__art { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.ley-tile__art--empty {
+  display: grid; place-items: center;
+  background:
+    repeating-linear-gradient(45deg, transparent 0 22px, var(--line) 22px 24px),
+    var(--surface-sunken);
+}
+.ley-tile__node {
+  width: 28px; height: 28px; transform: rotate(45deg);
+  border: 6px solid var(--rune); box-sizing: border-box; position: relative;
+}
+.ley-tile__node::after {
+  content: ""; position: absolute; inset: 4px; background: var(--spark);
+}
+.ley-tile__body { padding: var(--space-4); display: grid; gap: var(--space-3); }
+.ley-tile__title { margin: 0; font-family: var(--font-display); font-size: 20px; line-height: 26px; font-weight: 600; }
+.ley-tile__meta { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.ley-tile__actions { display: flex; gap: var(--space-2); }
+@media (prefers-reduced-motion: reduce) { .ley-btn, .ley-tile { transition: none; } .ley-btn--primary:hover:not(:disabled) { transform: none; } }
