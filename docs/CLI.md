@@ -18,7 +18,7 @@ Or link it yourself:
 ln -s ~/Applications/Leyline.app/Contents/Resources/leyline ~/.local/bin/leyline
 ```
 
-`<id>` is a game's file name without `.json` in the games folder. Run `leyline help` for the whole list, and `leyline version` for the version.
+`<id>` is a game's file name without `.json` in the games folder. Run `leyline help` for the whole list, `leyline help <command>` (or `leyline <command> --help`) for the details of one, and `leyline version` for the version.
 
 ## Set up
 

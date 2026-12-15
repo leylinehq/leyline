@@ -41,7 +41,8 @@ _leyline() {
     bottle) (( CURRENT == 3 )) && _values 'bottle command' new list ;;
     config)
       if (( CURRENT == 3 )); then _values setting runtime gptk; else _files -/; fi ;;
-    list|help|version) ;;
+    help) (( CURRENT == 3 )) && _describe -t commands 'leyline command' cmds ;;
+    list|version) ;;
     *)
       if (( CURRENT == 3 )); then
         games=(${(f)"$(command leyline list 2>/dev/null | cut -f1)"})

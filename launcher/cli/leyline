@@ -20,7 +20,7 @@ usage() {
 usage: leyline <command> [...]
 
 Games
-  list                          one line per game: <id>  <name>  running|stopped
+  list                          one line per game: <id>  <name>  <state>
   add <program.exe> [options]   add a game (see 'leyline add --help')
   remove <id> [--yes]           remove a game from the library; its files and bottle stay
   show <id>                     print the game's settings
@@ -50,6 +50,10 @@ Setup
   bottle new [name|path]        create a bottle (a Windows C: drive)
   bottle list                   bottles Leyline knows about
   config [key [value]]          show or set the Wine runtime and Game Porting Toolkit folders
+
+Other
+  help [<command>]              this list, or the details of one command
+  version                       print the version
 EOF
 }
 
@@ -933,10 +937,88 @@ cmd_config() {
 
 # ---------------------------------------------------------------------------------------------
 
+# help [<command>]: the command list, or the details of one command.
+cmd_help() {
+  case ${1:-} in
+    "") usage; print "\nRun 'leyline help <command>' for the details of one command." ;;
+    list)   print -r -- "usage: leyline list
+One line per game: <id>, <name> and its state (starting, active, ending or stopped), separated by tabs.
+For a table with uptimes, use 'leyline status'." ;;
+    add)    add_usage ;;
+    remove|rm) print -r -- "usage: leyline remove <id> [--yes]
+Removes the game from the library. Its files and bottle are not touched. Asks first unless --yes.
+Refuses while the game is running." ;;
+    show)   print -r -- "usage: leyline show <id>
+Prints the game's settings as JSON. See docs/GAME-CONFIG.md for what each one means." ;;
+    get)    print -r -- "usage: leyline get <id> <key>
+Prints one setting, like name, backend or fps_limit. Exits 1 if it isn't set." ;;
+    set)    print -r -- "usage: leyline set <id> <key> <value>
+Changes a setting and checks the value first.
+  leyline set foo fps_limit 144      leyline set foo hud on      leyline set foo backend wined3d
+Keys: name, prefix, exe, workdir, processes, backend, rating, steam_appid, art, and the options
+fps_limit, hud, game_mode, msync, server_priority, shader_compiler, microsoft_compiler_dll,
+dll_overrides and winedebug." ;;
+    unset)  print -r -- "usage: leyline unset <id> <key>
+Puts a setting back to its default. A game can't go without its name, prefix or exe." ;;
+    edit)   print -r -- "usage: leyline edit <id>
+Opens the settings file in \$VISUAL or \$EDITOR. It's checked before it replaces the original." ;;
+    run)    print -r -- "usage: leyline run <id> [--wait | --detach] [-- <program arguments>]
+Starts the game and prints the log path. At a terminal it then shows the state change from
+starting to active. --wait stays until the game quits. --detach returns at once.
+  leyline run foo -- -windowed
+Exit: 0 started, 1 stopped before it became active, 4 still starting after two minutes." ;;
+    status) print -r -- "usage: leyline status [<id>] [--long | --json]
+The state of a game, then its process ids: 'active 123', 'starting 123', 'ending 123' or 'stopped'.
+With no id, a table of every game. --long adds uptime, CPU, memory, bottle and log. --json is for scripts.
+Exit: 0 unless the game is stopped (3)." ;;
+    watch)  print -r -- "usage: leyline watch <id>
+Prints each change of the game's state until you press Ctrl-C." ;;
+    wait)   print -r -- "usage: leyline wait <id> active|stopped [--timeout <seconds>]
+Blocks until the game gets there. Exit: 0 reached, 1 it stopped before it became active, 4 timed out." ;;
+    stop)   print -r -- "usage: leyline stop <id> [--force | --bottle] [--wait | --detach]
+Asks the game to quit, like Cmd-Q, and shows it ending and stopped. After 20 seconds it suggests --force.
+  --force   end the game and everything in its bottle at once (unsaved progress is lost)
+  --bottle  end only what's left in the bottle; refuses while the game is running
+Exit: 0 stopped, 4 still running after 20 seconds." ;;
+    logs)   print -r -- "usage: leyline logs <id> [--follow | --cat]
+Prints the path of the newest launch log. --follow streams it, --cat prints it." ;;
+    errors) print -r -- "usage: leyline errors <id> [--all] [--log N]
+The errors in a launch log, each distinct one once with a count. The Kerberos and sandbox messages Wine
+always prints on macOS are hidden unless --all. --log 2 reads the second newest log." ;;
+    report) print -r -- "usage: leyline report <id> [--copy]
+A bug report to paste into an issue: versions, the game's settings and its errors. Your home folder and
+user name are replaced. --copy puts it on the clipboard." ;;
+    wine)   print -r -- "usage: leyline wine <id> <args...>
+Runs the runtime's wine in the game's bottle, from the game's folder.
+  leyline wine foo winecfg      leyline wine foo regedit      leyline wine foo cmd" ;;
+    exec)   print -r -- "usage: leyline exec <id> <command...>
+Runs any command with the game's bottle and environment set and the runtime's bin folder on PATH.
+  leyline exec foo wineserver -k" ;;
+    shell)  print -r -- "usage: leyline shell <id>
+Opens your shell with the game's bottle and environment set. Type exit to leave." ;;
+    open)   print -r -- "usage: leyline open <id> [game | bottle | logs]
+Shows the game's folder (the default), its bottle or the log folder in Finder." ;;
+    bottle) print -r -- "usage: leyline bottle new [name|path]    leyline bottle list
+new creates a bottle: a bare name goes in Leyline's Bottles folder, a path is used as it is.
+list shows the bottles in Leyline's Bottles folder and the ones your games use." ;;
+    config) print -r -- "usage: leyline config [runtime|gptk [<folder> | --unset]]
+No arguments prints the settings. One key prints it. A folder sets it, after checking it's a Wine runtime
+(bin/wine) or a Game Porting Toolkit folder (external/libd3dshared.dylib)." ;;
+    version) print -r -- "usage: leyline version
+Prints the version." ;;
+    help)   print -r -- "usage: leyline help [<command>]
+The command list, or the details of one command. 'leyline <command> --help' does the same." ;;
+    *)      die "No command called '$1'. Run 'leyline help' for the list." ;;
+  esac
+}
+
 (( $# )) || { usage >&2; exit 2 }
 cmd=$1; shift
+# "leyline <command> --help" shows that command's help. (Not for wine and exec: their arguments go to the program.)
+if [[ ${1:-} == (-h|--help) && $cmd != (wine|exec|help) ]]; then cmd_help "$cmd"; exit $?; fi
 case $cmd in
-  -h|--help|help) usage ;;
+  -h|--help) usage ;;
+  help)    (( $# <= 1 )) || die "usage: leyline help [<command>]"; cmd_help "${1:-}" ;;
   list)    cmd_list ;;
   add)     cmd_add "$@" ;;
   remove|rm) (( $# >= 1 && $# <= 2 )) || die "usage: leyline remove <id> [--yes]"; cmd_remove "$@" ;;

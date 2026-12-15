@@ -100,6 +100,17 @@ check "a dead launch leaves nothing but stopped" stopped "$($CLI status spaced)"
 check "and its marker is cleared" 1 "$([[ -e $T/state/spaced ]]; print $?)"
 $CLI wait spaced active --timeout 2 >/dev/null 2>&1; check "wait active on a stopped game fails" 1 $?
 $CLI wait spaced stopped --timeout 2; check "wait stopped returns at once when it's stopped" 0 $?
+# --- help --------------------------------------------------------------------------------------
+helptext=$($CLI help)
+for c in list add remove show get set unset edit run status watch wait stop logs errors report wine exec shell open bottle config version help; do
+  [[ $helptext == *$'\n'"  ${c} "* ]]; check "help lists $c" 0 $?
+  $CLI help $c >/dev/null 2>&1;    check "help $c has details" 0 $?
+done
+$CLI help nosuch >/dev/null 2>&1; check "help of an unknown command exits 1" 1 $?
+check "run --help is the same as help run" "$($CLI help run)" "$($CLI run --help)"
+check "version prints the version" "leyline $(sed -n 's/^VERSION=//p' $CLI)" "$($CLI version)"
+check "the CLI and the app agree on the version" "$(sed -n 's/^VERSION=//p' $CLI)" "$(sed -n 's/^VERSION=//p' ${CLI:h:h}/build-app.sh)"
+
 # --- errors, report ---------------------------------------------------------------------------
 print -r -- '00d0:err:kerberos:kerberos_LsaApInitializePackage no Kerberos support, expect problems
 0124:err:sync:Wait section 0000AAAABBBB1234 timed out in thread 0124, blocked by 00d0
