@@ -1,0 +1,68 @@
+#compdef leyline
+# zsh completion for the leyline command. SPDX-License-Identifier: GPL-3.0-or-later
+_leyline() {
+  local -a cmds games
+  cmds=(
+    'list:list your games'
+    'add:add a game'
+    'remove:remove a game from the library'
+    'show:print a game'"'"'s settings'
+    'get:print one setting'
+    'set:change a setting'
+    'unset:put a setting back to its default'
+    'edit:edit a game'"'"'s settings file'
+    'run:launch a game'
+    'status:starting, active, ending or stopped'
+    'watch:follow a games state'
+    'wait:wait until a game is active or stopped'
+    'stop:quit a game'
+    'logs:the newest log'
+    'errors:the errors in the newest log'
+    'report:a bug report to paste into an issue'
+    'version:print the version'
+    'wine:run wine in a game'"'"'s bottle'
+    'exec:run a command in a game'"'"'s bottle'
+    'shell:open a shell in a game'"'"'s bottle'
+    'open:show a game'"'"'s folder in Finder'
+    'bottle:create or list bottles'
+    'config:the Wine runtime and Game Porting Toolkit'
+    'help:show the commands'
+  )
+  if (( CURRENT == 2 )); then _describe -t commands 'leyline command' cmds; return; fi
+  local sub=$words[2]
+  case $sub in
+    add)
+      if [[ $words[CURRENT-1] == --backend ]]; then _values backend d3dmetal wined3d
+      elif [[ $words[CURRENT-1] == --rating ]]; then _values rating flawless playable tweaks broken untested
+      elif [[ $words[CURRENT-1] == --prefix || $words[CURRENT-1] == --workdir ]]; then _files -/
+      elif [[ $words[CURRENT] == -* ]]; then
+        _values option --name --id --prefix --workdir --processes --backend --rating --steam-appid --set --replace --run --help
+      else _files; fi ;;
+    bottle) (( CURRENT == 3 )) && _values 'bottle command' new list ;;
+    config)
+      if (( CURRENT == 3 )); then _values setting runtime gptk; else _files -/; fi ;;
+    list|help|version) ;;
+    *)
+      if (( CURRENT == 3 )); then
+        games=(${(f)"$(command leyline list 2>/dev/null | cut -f1)"})
+        _describe -t games game games
+      else
+        case $sub in
+          run) _values option --wait --detach ;;
+          stop) _values option --force --bottle --wait --detach ;;
+          status) _values option --long --json ;;
+          wait) if (( CURRENT == 4 )); then _values state active stopped; else _values option --timeout; fi ;;
+          logs) _values option --follow --cat ;;
+          errors) _values option --all --log ;;
+          report) _values option --copy ;;
+          remove|rm) _values option --yes ;;
+          open) _values place game bottle logs ;;
+          set|get|unset)
+            _values setting name prefix exe workdir processes backend rating steam_appid \
+              fps_limit hud game_mode msync server_priority shader_compiler microsoft_compiler_dll dll_overrides winedebug ;;
+          wine|exec) _normal ;;
+        esac
+      fi ;;
+  esac
+}
+_leyline "$@"

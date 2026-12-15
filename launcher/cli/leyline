@@ -1,38 +1,83 @@
 #!/bin/zsh -f
-# leyline: the single launch path for Leyline games (GUI, scripts and Game Mode all use it).
+# leyline: the single launch path for Leyline games (GUI, scripts and Game Mode all use it),
+# and a full terminal interface to everything the app can do.
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-#   leyline list                 one line per game: <id><TAB><name><TAB>running|stopped
-#   leyline run <id>             launch a game; returns once the game has started (log path on stdout)
-#   leyline status <id>          "running <pid> [<pid>...]" or "stopped"; exit 0 / 3
-#   leyline stop <id> [--force|--bottle]
-#                                ask the game to quit; --force ends the game and every Wine process
-#                                in its bottle; --bottle ends the bottle's leftovers once the game is gone
-#   leyline logs <id>            path of the newest log
-#
 # Games live in $LEYLINE_HOME/games/<id>.json (default ~/Library/Application Support/Leyline),
-# global settings in $LEYLINE_HOME/config.json. Both are plain JSON, read with plutil(1).
+# global settings in $LEYLINE_HOME/config.json. Both are plain JSON, read and written with plutil(1).
 emulate -L zsh
 setopt no_unset pipe_fail extended_glob
+zmodload zsh/datetime
 
 LEYLINE_HOME=${LEYLINE_HOME:-$HOME/Library/Application Support/Leyline}
 LOG_DIR=${LEYLINE_LOG_DIR:-$HOME/Library/Logs/Leyline}
+PLUTIL=/usr/bin/plutil
+VERSION=0.2.0
+STATE_DIR=$LEYLINE_HOME/state
+
+usage() {
+  cat <<'EOF'
+usage: leyline <command> [...]
+
+Games
+  list                          one line per game: <id>  <name>  running|stopped
+  add <program.exe> [options]   add a game (see 'leyline add --help')
+  remove <id> [--yes]           remove a game from the library; its files and bottle stay
+  show <id>                     print the game's settings
+  get <id> <key>                print one setting
+  set <id> <key> <value>        change a setting (hud, fps_limit, backend, name, ...)
+  unset <id> <key>              put a setting back to its default
+  edit <id>                     edit the settings file in $VISUAL / $EDITOR
+
+Running
+  run <id> [--wait] [-- args]   launch a game and show it start; prints the log path
+                                (--wait stays until it quits, --detach returns at once)
+  status [<id>] [--long|--json] starting, active, ending or stopped; no id: every game; exit 3 if stopped
+  watch <id>                    follow a game's state until you press Ctrl-C
+  wait <id> active|stopped      block until it gets there (--timeout seconds); exit 4 on timeout
+  stop <id> [--force|--bottle]  ask it to quit and watch it end; --force ends it and its bottle at once
+  logs <id> [--follow|--cat]    path of the newest log (or follow it, or print it)
+  errors <id> [--all] [--log N] the errors from the newest log, repeats counted, usual noise hidden
+  report <id> [--copy]          a bug report to paste into an issue: versions, settings and errors
+
+Terminal control
+  wine <id> [args...]           run the runtime's wine inside the game's bottle (winecfg, regedit, cmd ...)
+  exec <id> <command...>        run any command with the game's bottle and environment set
+  shell <id>                    open a shell with the game's bottle and environment set
+  open <id> [game|bottle|logs]  show the game's folder, bottle or logs in Finder
+
+Setup
+  bottle new [name|path]        create a bottle (a Windows C: drive)
+  bottle list                   bottles Leyline knows about
+  config [key [value]]          show or set the Wine runtime and Game Porting Toolkit folders
+EOF
+}
 
 die() { print -u2 -- "$*"; exit 1 }
 
 # json <file> <key.path> [default]: a scalar from a JSON file, or the default when absent.
 json() {
   local v
-  if v=$(/usr/bin/plutil -extract "$2" raw -o - "$1" 2>/dev/null); then print -r -- "$v"
+  if v=$($PLUTIL -extract "$2" raw -o - "$1" 2>/dev/null); then print -r -- "$v"
   elif (( $# >= 3 )); then print -r -- "$3"
   else return 1; fi
 }
 truthy() { [[ $1 == (1|true|yes|on) ]] }
 
+# jset <file> <key.path> <string|integer|bool> <value>: write one value, keeping the rest.
+jset() {
+  local f=$1 k=$2 t=$3 v=$4
+  if [[ $k == options.* ]] && ! $PLUTIL -type options "$f" >/dev/null 2>&1; then
+    $PLUTIL -insert options -dictionary "$f" || die "Couldn't write $f."
+  fi
+  $PLUTIL -replace "$k" "-$t" "$v" "$f" || die "Couldn't write $k to $f."
+}
+valid_json() { $PLUTIL -convert json -o /dev/null -- "$1" >/dev/null 2>&1 }
+
 game_file() {
   [[ $1 == [A-Za-z0-9._-]## ]] || die "Not a valid game id: $1"
   local f="$LEYLINE_HOME/games/$1.json"
-  [[ -f $f ]] || die "No game called '$1'. Add it in Leyline first."
+  [[ -f $f ]] || die "No game called '$1'. Add it with: leyline add <program.exe>"
   print -r -- "$f"
 }
 
@@ -92,96 +137,140 @@ end_bottle() {
   return 0
 }
 
-cmd_list() {
-  local f id name pid
-  setopt local_options null_glob
-  for f in "$LEYLINE_HOME"/games/*.json; do
-    id=${${f:t}%.json}
-    name=$(json "$f" name "$id")
-    pid=$(running_pid "$f" || true)
-    print -r -- "$id	$name	${${pid:+running}:-stopped}"
-  done
-}
+# ---------------------------------------------------------------------------------------------
+# A game's state: stopped, starting, active or ending.
+#   starting  launched, but the game hasn't become a Windows process yet (Wine's loader is still
+#             handing over); also when the loader is alive but nothing has matched yet
+#   active    the game's processes are running
+#   ending    asked to quit (by 'leyline stop'), and still running
+#   stopped   nothing of the game is running
+# 'run' and 'stop' leave a small marker in $LEYLINE_HOME/state/<id>; it's cleared as soon as the state
+# it announced is over, so a stale one never sticks.
 
-cmd_status() {
-  local f pid; f=$(game_file "$1") || exit 1
-  pid=$(running_pid "$f" || true)
-  if [[ -n $pid ]]; then print -r -- "running $pid"; else print stopped; return 3; fi
-}
+mark_set()   { mkdir -p "$STATE_DIR" 2>/dev/null; print -r -- "$2 $EPOCHSECONDS ${3:-0}" >"$STATE_DIR/$1" 2>/dev/null; return 0 }
+mark_clear() { rm -f "$STATE_DIR/$1" 2>/dev/null; return 0 }
 
-cmd_logs() {
-  local f; f=$(game_file "$1") || exit 1
-  setopt local_options null_glob
-  local logs=("$LOG_DIR/$1"-<->-<->.log(Nom))
-  (( ${#logs} )) || die "No logs yet for $1."
-  print -r -- "$logs[1]"
-}
-
-cmd_stop() {
-  local id=$1 mode=${2:-} f pid p runtime prefix
-  f=$(game_file "$id") || exit 1
-  prefix=$(json "$f" prefix) || die "This game has no bottle (prefix) set."
-  runtime=$(json "$LEYLINE_HOME/config.json" runtime "")
-  pid=$(running_pid "$f" || true)
-  case $mode in
-    --force)
-      # The game may also be running from another Wine's bottle (they share the game files).
-      for p in ${=pid}; do /bin/kill -KILL "$p" 2>/dev/null; done
-      end_bottle "$prefix" "$runtime"
-      return 0 ;;
-    --bottle)
-      [[ -z $pid ]] || die "The game is still running; quit it first."
-      end_bottle "$prefix" "$runtime"
-      return 0 ;;
-  esac
-  [[ -n $pid ]] || { end_bottle "$prefix" "$runtime"; print "stopped"; return 0 }
-  # A normal quit, as if you pressed Cmd-Q in the game: Wine turns it into WM_CLOSE / end session.
-  # Sent straight to each process (no System Events); SIGTERM if it isn't a GUI app.
-  for p in ${=pid}; do
-    [[ $(/usr/bin/osascript -l JavaScript -e "ObjC.import('AppKit');
-      var a = \$.NSRunningApplication.runningApplicationWithProcessIdentifier($p);
-      (a && !a.isNil() && a.terminate) ? 'ok' : 'no'" 2>/dev/null) == ok ]] || /bin/kill -TERM "$p" 2>/dev/null
-  done
+# game_state <file> <id>: sets S_STATE and S_PIDS.
+game_state() {
+  local f=$1 id=$2 kind="" ts=0 wp=0 p cmd loader=1
+  S_PIDS=$(running_pid "$f" || true)
+  S_STATE=stopped
+  if [[ -f $STATE_DIR/$id ]]; then read -r kind ts wp <"$STATE_DIR/$id" || true; fi
+  [[ $ts == <-> ]] || ts=0
+  [[ $wp == <-> ]] || wp=0
+  if [[ -n $S_PIDS ]]; then
+    if [[ $kind == ending ]] && (( EPOCHSECONDS - ts < 600 )); then
+      S_STATE=ending
+    elif [[ $kind == starting ]]; then
+      # Still Wine's loader ("…/bin/wine C:\…exe")? Once it becomes the Windows program, it's active.
+      for p in ${=S_PIDS}; do
+        cmd=$(/bin/ps -o command= -p "$p" 2>/dev/null)
+        [[ $cmd == */wine\ * ]] || loader=0
+      done
+      if (( loader )); then S_STATE=starting; else S_STATE=active; mark_clear "$id"; fi
+    else
+      S_STATE=active
+      [[ -z $kind ]] || mark_clear "$id"
+    fi
+  elif [[ $kind == starting ]] && (( wp > 0 )) && /bin/kill -0 "$wp" 2>/dev/null; then
+    S_STATE=starting
+  elif [[ -n $kind ]]; then
+    mark_clear "$id"
+  fi
   return 0
 }
 
-cmd_run() {
-  local id=$1 f; f=$(game_file "$id") || exit 1
+fmt_dur() {  # 75 -> 01:15, 3700 -> 1:01:40
+  local t=$1
+  if (( t >= 3600 )); then printf "%d:%02d:%02d" $((t/3600)) $((t%3600/60)) $((t%60))
+  else printf "%02d:%02d" $((t/60)) $((t%60)); fi
+}
+
+# watch_game <file> <id> <active|stopped|forever> <timeout seconds, 0 = none>
+# Prints each change of state with the time since it began, to stderr when talk=1.
+# Returns 0 when the state was reached, 1 when the game stopped without ever being active, 4 on timeout.
+W_SEEN_ACTIVE=0
+watch_game() {
+  local f=$1 id=$2 until=$3 timeout=$4 last="" start=$EPOCHSECONDS t
+  W_SEEN_ACTIVE=0
+  while true; do
+    game_state "$f" "$id"
+    t=$(( EPOCHSECONDS - start ))
+    if [[ $S_STATE != $last ]]; then
+      [[ -z ${W_TALK:-} ]] || print -u2 -r -- "$(fmt_dur $t)  ${(r:9:)S_STATE}${S_PIDS:+pid ${S_PIDS}}"
+      last=$S_STATE
+    fi
+    [[ $S_STATE == (active|ending) ]] && W_SEEN_ACTIVE=1
+    case $until in
+      active)  [[ $S_STATE == (active|ending) ]] && return 0
+               [[ $S_STATE == stopped ]] && return 1 ;;
+      stopped) [[ $S_STATE == stopped ]] && return 0 ;;
+    esac
+    (( timeout > 0 && t >= timeout )) && return 4
+    sleep 1
+  done
+}
+
+# proc_stats: from S_PIDS sets P_UP (running time of the first process), P_CPU, P_MEM (MB).
+proc_stats() {
+  P_UP=""; P_CPU=0; P_MEM=0
+  [[ -n $S_PIDS ]] || return 0
+  local -a pl; pl=(${=S_PIDS})
+  P_UP=$(/bin/ps -o etime= -p "${pl[1]}" 2>/dev/null | tr -d ' ')
+  local sums; sums=$(/bin/ps -o %cpu=,rss= -p "${(j:,:)pl}" 2>/dev/null | /usr/bin/awk '{c+=$1; m+=$2} END {printf "%.1f %d", c, m/1024}')
+  P_CPU=${sums% *}; P_MEM=${sums#* }
+  return 0
+}
+
+# ---------------------------------------------------------------------------------------------
+# Loading a game and building the environment it runs in (shared by run, wine, exec and shell).
+
+# load_game <id>: sets G_FILE G_ID G_NAME G_RUNTIME G_PREFIX G_EXE G_WORKDIR G_BACKEND.
+load_game() {
+  G_ID=$1
+  G_FILE=$(game_file "$1") || exit 1
   local cfg="$LEYLINE_HOME/config.json"
-  [[ -f $cfg ]] || die "Leyline isn't set up yet: $cfg is missing."
+  [[ -f $cfg ]] || die "Leyline isn't set up yet: $cfg is missing. Set the runtime with: leyline config runtime <folder>"
+  G_RUNTIME=$(json "$cfg" runtime "")
+  [[ -n $G_RUNTIME ]] || die "No Wine runtime is set. Set it with: leyline config runtime <folder>"
+  [[ -x $G_RUNTIME/bin/wine ]] || die "The Wine runtime isn't at $G_RUNTIME."
+  G_NAME=$(json "$G_FILE" name "$1")
+  G_PREFIX=$(json "$G_FILE" prefix) || die "$G_NAME has no bottle (prefix) set."
+  G_EXE=$(json "$G_FILE" exe "")
+  G_WORKDIR=$(json "$G_FILE" workdir "$G_PREFIX/drive_c")
+  G_BACKEND=$(json "$G_FILE" backend d3dmetal)
+  [[ -d $G_PREFIX/drive_c ]] || die "The bottle for $G_NAME isn't at $G_PREFIX."
+}
 
-  local runtime prefix exe workdir name backend
-  runtime=$(json "$cfg" runtime) || die "Set the Wine runtime in Leyline settings."
-  [[ -x $runtime/bin/wine ]] || die "The Wine runtime isn't at $runtime."
-  name=$(json "$f" name "$id")
-  prefix=$(json "$f" prefix) || die "$name has no bottle (prefix) set."
-  exe=$(json "$f" exe) || die "$name has no program (exe) set."
-  workdir=$(json "$f" workdir "$prefix/drive_c")
-  backend=$(json "$f" backend d3dmetal)
-  [[ -d $prefix/drive_c ]] || die "The bottle for $name isn't at $prefix."
-
-  local pid; pid=$(running_pid "$f" || true)
-  [[ -z $pid ]] || die "$name is already running (in Leyline or another Wine). Quit it first."
-
-  export WINEPREFIX=$prefix
-
-  # Shader compiler: Leyline's own (Wine builtin, patches 0003/0005) unless the game's setting
-  # says "microsoft", which puts the D3DCompiler_47.dll the game ships into system32.
-  local sys32=$prefix/drive_c/windows/system32 ovr game_dll
+# The game's shader compiler: Leyline's own (Wine builtin, patches 0003/0005) unless the game's
+# setting says "microsoft", which puts the D3DCompiler_47.dll the game ships into system32.
+# This changes files in the bottle, so only a launch does it. Sets G_DLLOVR.
+shader_compiler() {  # shader_compiler <apply|check>
+  local f=$G_FILE sys32=$G_PREFIX/drive_c/windows/system32 game_dll
   if [[ $(json "$f" options.shader_compiler leyline) == microsoft ]]; then
     game_dll=$(json "$f" options.microsoft_compiler_dll "")
-    [[ -f $game_dll ]] || die "The Microsoft shader compiler for $name wasn't found at '$game_dll'."
-    [[ -L $sys32/d3dcompiler_47.dll ]] || mv "$sys32/d3dcompiler_47.dll" "$sys32/d3dcompiler_47.dll.wine-builtin"
-    ln -sfn "$game_dll" "$sys32/d3dcompiler_47.dll"
-    ovr="d3dcompiler_47,d3dcompiler_43=n,b"
+    [[ -f $game_dll ]] || die "The Microsoft shader compiler for $G_NAME wasn't found at '$game_dll'."
+    if [[ $1 == apply ]]; then
+      [[ -L $sys32/d3dcompiler_47.dll ]] || mv "$sys32/d3dcompiler_47.dll" "$sys32/d3dcompiler_47.dll.wine-builtin"
+      ln -sfn "$game_dll" "$sys32/d3dcompiler_47.dll"
+    fi
+    G_DLLOVR="d3dcompiler_47,d3dcompiler_43=n,b"
   else
-    if [[ -L $sys32/d3dcompiler_47.dll && -f $sys32/d3dcompiler_47.dll.wine-builtin ]]; then
+    if [[ $1 == apply && -L $sys32/d3dcompiler_47.dll && -f $sys32/d3dcompiler_47.dll.wine-builtin ]]; then
       rm "$sys32/d3dcompiler_47.dll" && mv "$sys32/d3dcompiler_47.dll.wine-builtin" "$sys32/d3dcompiler_47.dll"
     fi
-    ovr="d3dcompiler_47,d3dcompiler_43=b"
+    G_DLLOVR="d3dcompiler_47,d3dcompiler_43=b"
   fi
+}
+
+# game_env <strict|soft>: exports the environment the game's settings ask for. Strict (a launch)
+# stops when D3DMetal is missing; soft (wine, exec, shell) carries on without it.
+game_env() {
+  local f=$G_FILE
+  export WINEPREFIX=$G_PREFIX
+  shader_compiler check
   local extra; extra=$(json "$f" options.dll_overrides "")
-  export WINEDLLOVERRIDES="mscoree,mshtml=;$ovr${extra:+;$extra}"
+  export WINEDLLOVERRIDES="mscoree,mshtml=;$G_DLLOVR${extra:+;$extra}"
   export ROSETTA_ADVERTISE_AVX=1 DOTNET_EnableWriteXorExecute=0
   export WINEDEBUG=$(json "$f" options.winedebug fixme-all)
 
@@ -201,34 +290,675 @@ cmd_run() {
     unset LEYLINE_GAME_BUNDLE
   fi
   # Higher wineserver priority (patch 0007) and msync: both are read by the wineserver, so they
-  # need a fresh one. The game isn't running (checked above), so whatever is left in the bottle is
-  # a previous session's leftovers (services, a stuck winedevice.exe): end them.
+  # need a fresh one.
   if truthy "$(json "$f" options.server_priority true)"; then export LEYLINE_SERVER_QOS=1; else unset LEYLINE_SERVER_QOS; fi
   if truthy "$(json "$f" options.msync true)"; then export WINEMSYNC=1; else export WINEMSYNC=0; fi
-  end_bottle "$prefix" "$runtime"
 
-  if [[ $backend == d3dmetal ]]; then
-    local gptk; gptk=$(json "$cfg" gptk "")
-    [[ -n $gptk && -f $gptk/external/libd3dshared.dylib ]] ||
-      die "D3DMetal isn't installed. Import it from Apple's Game Porting Toolkit."
-    export LEYLINE_DLLPATH=$gptk/wine
-    export CX_APPLEGPTK_LIBD3DSHARED_PATH=$gptk/external/libd3dshared.dylib
+  if [[ $G_BACKEND == d3dmetal ]]; then
+    local gptk; gptk=$(json "$LEYLINE_HOME/config.json" gptk "")
+    if [[ -n $gptk && -f $gptk/external/libd3dshared.dylib ]]; then
+      export LEYLINE_DLLPATH=$gptk/wine
+      export CX_APPLEGPTK_LIBD3DSHARED_PATH=$gptk/external/libd3dshared.dylib
+    elif [[ $1 == strict ]]; then
+      die "D3DMetal isn't installed. Import it from Apple's Game Porting Toolkit: leyline config gptk <folder>"
+    fi
   fi
+}
+
+# ---------------------------------------------------------------------------------------------
+# Games: list, add, remove, show, get, set, unset, edit
+
+cmd_list() {
+  local f id name
+  setopt local_options null_glob
+  for f in "$LEYLINE_HOME"/games/*.json; do
+    id=${${f:t}%.json}
+    name=$(json "$f" name "$id")
+    game_state "$f" "$id"
+    print -r -- "$id	$name	$S_STATE"
+  done
+}
+
+# slug "Blood Strike" -> blood-strike (the app makes the same ids).
+slug() {
+  local s=${${(L)1}//[^a-z0-9]##/-}
+  s=${s[1,40]}; s=${s##-#}; s=${s%%-#}
+  print -r -- "${s:-game}"
+}
+
+# apply_setting <file> <key> <value>: validate and write one game setting.
+apply_setting() {
+  local f=$1 k=$2 v=$3
+  case $k in
+    fps_limit|hud|game_mode|msync|server_priority|shader_compiler|microsoft_compiler_dll|dll_overrides|winedebug)
+      k=options.$k ;;
+  esac
+  case $k in
+    name|prefix|exe|workdir|processes|art) jset "$f" "$k" string "$v" ;;
+    backend)
+      [[ $v == (d3dmetal|wined3d) ]] || die "backend is d3dmetal or wined3d, not '$v'."
+      jset "$f" backend string "$v" ;;
+    rating)
+      [[ $v == (flawless|playable|tweaks|broken|untested) ]] || die "rating is flawless, playable, tweaks, broken or untested, not '$v'."
+      jset "$f" rating string "$v" ;;
+    steam_appid)
+      [[ $v == <-> ]] || die "steam_appid is a number, not '$v'."
+      jset "$f" steam_appid integer "$v" ;;
+    options.fps_limit)
+      [[ $v == <-> ]] || die "fps_limit is a number (0 is off), not '$v'."
+      jset "$f" "$k" integer "$v" ;;
+    options.hud|options.game_mode|options.msync|options.server_priority)
+      case ${(L)v} in
+        1|true|yes|on)  jset "$f" "$k" bool YES ;;
+        0|false|no|off) jset "$f" "$k" bool NO ;;
+        *) die "${k#options.} is on or off, not '$v'." ;;
+      esac ;;
+    options.shader_compiler)
+      [[ $v == (leyline|microsoft) ]] || die "shader_compiler is leyline or microsoft, not '$v'."
+      jset "$f" "$k" string "$v" ;;
+    options.microsoft_compiler_dll|options.dll_overrides|options.winedebug) jset "$f" "$k" string "$v" ;;
+    last_played) die "last_played is kept by the app." ;;
+    options.*) # an option this version doesn't know: keep its type
+      case ${(L)v} in
+        true|false) jset "$f" "$k" bool "${${${(L)v}:s/true/YES}:s/false/NO}" ;;
+        <->)        jset "$f" "$k" integer "$v" ;;
+        *)          jset "$f" "$k" string "$v" ;;
+      esac ;;
+    *) die "Unknown setting '$k'. See 'leyline show <id>' for the ones this game has." ;;
+  esac
+}
+
+add_usage() {
+  cat <<'EOF'
+usage: leyline add <program.exe> [options]
+
+Adds a game to the library. <program.exe> is a file on your Mac or a Windows path (C:\...).
+A program inside a Wine bottle (a folder with drive_c and system.reg) uses that bottle. Any other
+program runs from the default bottle through its Z: drive, so nothing is copied.
+
+  --name <text>        the name in the library (default: the program's file name)
+  --id <id>            the game's id for the command line (default: made from the name)
+  --prefix <bottle>    the bottle to use (default: the one the program is in, else the default bottle)
+  --workdir <folder>   the folder to start it in (default: the program's folder)
+  --processes <list>   program names that show it's running, comma-separated
+  --backend <name>     d3dmetal (default) or wined3d
+  --rating <name>      flawless, playable, tweaks, broken or untested
+  --steam-appid <n>    for artwork
+  --set <key=value>    any other setting, like --set fps_limit=120 (repeat it for several)
+  --replace            overwrite a game that already has this id
+  --run                start it as soon as it's added
+EOF
+}
+
+cmd_add() {
+  local -a av sets; local a
+  for a in "$@"; do
+    if [[ $a == --[a-z-]##=* ]]; then av+=("${a%%=*}" "${a#*=}"); else av+=("$a"); fi
+  done
+  set -- "${av[@]}"
+  local exe="" name="" id="" prefix="" workdir="" procs="" backend="" rating="" appid="" replace=0 runafter=0
+  while (( $# )); do
+    case $1 in
+      -h|--help) add_usage; return 0 ;;
+      --name|--id|--prefix|--workdir|--processes|--backend|--rating|--steam-appid|--set)
+        (( $# >= 2 )) || die "$1 needs a value."
+        case $1 in
+          --name) name=$2 ;; --id) id=$2 ;; --prefix) prefix=$2 ;; --workdir) workdir=$2 ;;
+          --processes) procs=$2 ;; --backend) backend=$2 ;; --rating) rating=$2 ;;
+          --steam-appid) appid=$2 ;; --set) sets+=("$2") ;;
+        esac
+        shift 2 ;;
+      --replace) replace=1; shift ;;
+      --run) runafter=1; shift ;;
+      -*) die "Unknown option for add: $1 (see 'leyline add --help')" ;;
+      *) [[ -z $exe ]] || die "Add one program at a time: '$exe' and '$1'."; exe=$1; shift ;;
+    esac
+  done
+  [[ -n $exe ]] || { add_usage >&2; exit 2 }
+
+  # Work out the bottle, the program's Windows path and the folder to start it in.
+  local winexe macdir bottle="" p
+  if [[ $exe == [A-Za-z]:[\\/]* ]]; then
+    [[ -n $prefix ]] || die "A Windows path needs a bottle: --prefix <bottle>."
+    prefix=${prefix:a}
+    winexe=${exe//\//\\}
+    if [[ ${winexe:0:1} == [Cc] ]]; then macdir=$prefix/drive_c/${${${winexe#?:\\}//\\//}%/*}; else macdir=$prefix/drive_c; fi
+    [[ -d $macdir ]] || macdir=$prefix/drive_c
+  else
+    local abs=${exe:a}
+    [[ -f $abs ]] || die "No such file: $exe"
+    macdir=${abs:h}
+    p=$abs
+    while [[ -n $p && $p != / ]]; do
+      if [[ ${p:t:l} == drive_c && -f ${p:h}/system.reg ]]; then bottle=${p:h}; break; fi
+      p=${p:h}
+    done
+    if [[ -n $bottle ]]; then
+      [[ -z $prefix || ${prefix:a} == $bottle ]] || die "$exe is in the bottle $bottle, not $prefix."
+      prefix=$bottle
+      winexe="C:\\${${abs#$p/}//\//\\}"
+    else
+      prefix=${${prefix:-$LEYLINE_HOME/Bottles/default}:a}
+      winexe="Z:${abs//\//\\}"
+    fi
+  fi
+  [[ -f $prefix/system.reg && -d $prefix/drive_c ]] ||
+    die "$prefix isn't a Wine bottle (it needs drive_c and system.reg). Make one with: leyline bottle new"
+
+  [[ -n $name ]] || name=${${exe:t}%.*}
+  [[ -n $procs ]] || procs=${winexe##*\\}
+  [[ -n $workdir ]] && workdir=${workdir:a} || workdir=$macdir
+  [[ -d $workdir ]] || die "The folder $workdir doesn't exist."
+
+  local base
+  if [[ -n $id ]]; then
+    [[ $id == [A-Za-z0-9._-]## ]] || die "Not a valid game id: $id (letters, numbers, . _ - only)."
+    base=$id
+    [[ ! -e $LEYLINE_HOME/games/$id.json || $replace == 1 ]] || die "'$id' already exists. Use --replace, or pick another --id."
+  else
+    base=$(slug "$name"); id=$base
+    local n=2
+    while [[ -e $LEYLINE_HOME/games/$id.json ]]; do id="$base-$n"; n=$(( n + 1 )); done
+  fi
+
+  local f=$LEYLINE_HOME/games/$id.json tmp
+  mkdir -p "$LEYLINE_HOME/games"
+  tmp=$(mktemp "$LEYLINE_HOME/games/.add.XXXXXX") || die "Couldn't write to $LEYLINE_HOME/games."
+  print -r -- '{"name":""}' >"$tmp"
+  (
+    apply_setting "$tmp" name "$name"
+    apply_setting "$tmp" prefix "$prefix"
+    apply_setting "$tmp" exe "$winexe"
+    apply_setting "$tmp" workdir "$workdir"
+    apply_setting "$tmp" processes "$procs"
+    [[ -z $backend ]] || apply_setting "$tmp" backend "$backend"
+    [[ -z $rating ]] || apply_setting "$tmp" rating "$rating"
+    [[ -z $appid ]] || apply_setting "$tmp" steam_appid "$appid"
+    local s
+    for s in "${sets[@]}"; do
+      [[ $s == [A-Za-z_.]##=* ]] || die "--set takes key=value, not '$s'."
+      apply_setting "$tmp" "${s%%=*}" "${s#*=}"
+    done
+  ) || { rm -f "$tmp"; exit 1 }
+  mv -f "$tmp" "$f"
+  print -r -- "Added $name as '$id'. Start it with: leyline run $id"
+  (( runafter )) && cmd_run "$id"
+  return 0
+}
+
+cmd_remove() {
+  local id=${1:-} yes=0
+  [[ -n $id ]] || die "usage: leyline remove <id> [--yes]"
+  [[ ${2:-} == (-y|--yes) ]] && yes=1
+  local f name; f=$(game_file "$id") || exit 1
+  name=$(json "$f" name "$id")
+  [[ -z $(running_pid "$f" || true) ]] || die "$name is running. Stop it first: leyline stop $id"
+  if (( ! yes )); then
+    [[ -t 0 ]] || die "Remove $name? Run again with --yes to confirm."
+    read -q "?Remove $name from the library? Its files and bottle stay. [y/N] " || { print; print "Kept."; return 1 }
+    print
+  fi
+  rm -f "$f"
+  print -r -- "Removed $name. Its files and bottle are untouched."
+}
+
+cmd_show() {
+  local f; f=$(game_file "$1") || exit 1
+  $PLUTIL -convert json -r -o - -- "$f"
+}
+
+cmd_get() {
+  local f k=$2; f=$(game_file "$1") || exit 1
+  case $k in fps_limit|hud|game_mode|msync|server_priority|shader_compiler|microsoft_compiler_dll|dll_overrides|winedebug) k=options.$k ;; esac
+  json "$f" "$k" || exit 1
+}
+
+cmd_set() {
+  local f; f=$(game_file "$1") || exit 1
+  local tmp; tmp=$(mktemp "$LEYLINE_HOME/games/.set.XXXXXX") || die "Couldn't write to $LEYLINE_HOME/games."
+  cp "$f" "$tmp"
+  ( apply_setting "$tmp" "$2" "$3" ) || { rm -f "$tmp"; exit 1 }
+  mv -f "$tmp" "$f"
+}
+
+cmd_unset() {
+  local f k=$2; f=$(game_file "$1") || exit 1
+  case $k in fps_limit|hud|game_mode|msync|server_priority|shader_compiler|microsoft_compiler_dll|dll_overrides|winedebug) k=options.$k ;; esac
+  [[ $k != (name|prefix|exe) ]] || die "A game can't go without its $k."
+  $PLUTIL -remove "$k" "$f" 2>/dev/null || true
+}
+
+cmd_edit() {
+  local f; f=$(game_file "$1") || exit 1
+  local tmp; tmp=$(mktemp "$LEYLINE_HOME/games/.edit.XXXXXX") || die "Couldn't write to $LEYLINE_HOME/games."
+  $PLUTIL -convert json -r -o "$tmp" -- "$f"
+  ${=${VISUAL:-${EDITOR:-nano}}} "$tmp" || { rm -f "$tmp"; die "The editor stopped with an error. No changes saved." }
+  local k keep
+  valid_json "$tmp" || { keep=$tmp; die "That isn't valid JSON, so nothing was saved. Your edit is at $keep" }
+  for k in name prefix exe; do json "$tmp" $k >/dev/null || { keep=$tmp; die "A game needs a $k. Nothing was saved. Your edit is at $keep" }; done
+  mv -f "$tmp" "$f"
+}
+
+# ---------------------------------------------------------------------------------------------
+# Running: status, stop, logs, run
+
+# status with no id: one row per game.
+status_all() {
+  local f id name n=0
+  setopt local_options null_glob
+  printf "%-22s %-9s %-9s %s\n" ID STATE UPTIME NAME
+  for f in "$LEYLINE_HOME"/games/*.json; do
+    id=${${f:t}%.json}; name=$(json "$f" name "$id")
+    game_state "$f" "$id"; proc_stats
+    printf "%-22s %-9s %-9s %s\n" "$id" "$S_STATE" "${P_UP:--}" "$name"
+    n=$(( n + 1 ))
+  done
+  (( n )) || print "No games yet. Add one with: leyline add <program.exe>"
+}
+
+cmd_status() {
+  local id=${1:-} mode=${2:-}
+  if [[ -z $id ]]; then status_all; return 0; fi
+  local f; f=$(game_file "$id") || exit 1
+  game_state "$f" "$id"
+  case $mode in
+    "") print -r -- "$S_STATE${S_PIDS:+ $S_PIDS}" ;;
+    -l|--long)
+      proc_stats
+      local name log lp bp n
+      name=$(json "$f" name "$id")
+      setopt local_options null_glob
+      local logs=("$LOG_DIR/$id"-<->-<->.log(Nom))
+      log=${logs[1]:-none yet}
+      bp=$(json "$f" prefix ""); n=0
+      [[ -d $bp ]] && n=$(bottle_pids "$bp" 2>/dev/null | wc -l | tr -d ' ')
+      print -r -- "$name ($id)"
+      printf "  %-9s %s\n" state "$S_STATE" processes "${S_PIDS:--}"
+      if [[ -n $S_PIDS ]]; then
+        printf "  %-9s %s\n" uptime "$P_UP" cpu "$P_CPU%" memory "${P_MEM} MB"
+      fi
+      printf "  %-9s %s\n" bottle "$bp ($n processes)" backend "$(json "$f" backend d3dmetal)" log "$log"
+      if [[ $S_STATE == stopped && $n -gt 0 ]]; then
+        print -r -- "  Leftovers from an earlier session are still in the bottle. End them: leyline stop $id --bottle"
+      fi ;;
+    --json)
+      local tmp; tmp=$(mktemp "${TMPDIR:-/tmp}/leyline.XXXXXX") || die "Couldn't make a temporary file."
+      print -r -- '{"id":""}' >"$tmp"
+      proc_stats
+      jset "$tmp" id string "$id"
+      jset "$tmp" name string "$(json "$f" name "$id")"
+      jset "$tmp" state string "$S_STATE"
+      local -a pl; pl=(${=S_PIDS})
+      local pj="[${(j:,:)pl}]"
+      $PLUTIL -replace pids -json "$pj" "$tmp"
+      [[ -z $P_UP ]] || jset "$tmp" uptime string "$P_UP"
+      $PLUTIL -convert json -r -o - -- "$tmp"; rm -f "$tmp" ;;
+    *) die "usage: leyline status [<id> [--long|--json]]" ;;
+  esac
+  [[ $S_STATE != stopped ]]  || return 3
+  return 0
+}
+
+cmd_wait() {
+  local id=$1 want=${2:-} timeout=0; shift; shift 2>/dev/null || true
+  [[ $want == (active|stopped) ]] || die "usage: leyline wait <id> <active|stopped> [--timeout seconds]"
+  if [[ ${1:-} == --timeout ]]; then [[ ${2:-} == <-> ]] || die "--timeout takes a number of seconds."; timeout=$2; fi
+  local f; f=$(game_file "$id") || exit 1
+  [[ -t 2 ]] && W_TALK=1
+  watch_game "$f" "$id" "$want" "$timeout"
+}
+
+cmd_watch() {
+  local f; f=$(game_file "$1") || exit 1
+  W_TALK=1
+  print -u2 -r -- "Watching $(json "$f" name "$1"). Press Ctrl-C to stop."
+  watch_game "$f" "$1" forever 0
+}
+
+cmd_logs() {
+  local id=$1 mode=${2:-}; local f; f=$(game_file "$id") || exit 1
+  setopt local_options null_glob
+  local logs=("$LOG_DIR/$id"-<->-<->.log(Nom))
+  (( ${#logs} )) || die "No logs yet for $id."
+  case $mode in
+    "")             print -r -- "$logs[1]" ;;
+    -f|--follow)    exec /usr/bin/tail -n 200 -f "$logs[1]" ;;
+    --cat)          cat "$logs[1]" ;;
+    *)              die "usage: leyline logs <id> [--follow|--cat]" ;;
+  esac
+}
+
+# nth_log <id> [n]: path of the nth newest launch log (1 = newest).
+nth_log() {
+  setopt local_options null_glob
+  local logs=("$LOG_DIR/$1"-<->-<->.log(Nom)) n=${2:-1}
+  (( ${#logs} )) || die "No logs yet for $1."
+  (( n >= 1 && n <= ${#logs} )) || die "$1 has ${#logs} log(s); there's no number $n."
+  print -r -- "$logs[$n]"
+}
+
+# error_lines <log> [--all]: the errors in a Wine log, each distinct one once with a count. Thread
+# ids and addresses are ignored when comparing, so repeats of one problem add up. The Kerberos and
+# sandbox messages Wine always prints on macOS are hidden unless --all.
+error_lines() {
+  /usr/bin/awk -v all=${2:+1} '
+    { l = tolower($0) }
+    l !~ /(^|[^a-z])err:|wineserver crashed|unhandled exception|assertion|segmentation|bus error|fatal|crash|abort|failed/ { next }
+    !all && l ~ /kerberos_lsaapinitializepackage|sandbox_extension_issue_file/ { next }
+    {
+      k = $0
+      sub(/^[0-9a-f][0-9a-f][0-9a-f][0-9a-f]:/, "", k)
+      gsub(/0x[0-9a-f]+|[0-9a-f]{8,}/, "#", k)
+      gsub(/(thread|by) [0-9a-f][0-9a-f][0-9a-f][0-9a-f]/, "&#", k); gsub(/(thread|by) [0-9a-f][0-9a-f][0-9a-f][0-9a-f]#/, "thread #", k)
+      if (!(k in n)) { order[++c] = k; first[k] = $0 }
+      n[k]++
+    }
+    END { for (i = 1; i <= c; i++) { k = order[i]; printf "%s%s\n", first[k], (n[k] > 1 ? sprintf("   (x%d)", n[k]) : "") } }
+  ' "$1"
+}
+
+cmd_errors() {
+  local id=$1; shift
+  local all="" nth=1
+  while (( $# )); do
+    case $1 in
+      --all) all=--all; shift ;;
+      --log) (( $# >= 2 )) || die "--log needs a number."; nth=$2; shift 2 ;;
+      *) die "usage: leyline errors <id> [--all] [--log N]" ;;
+    esac
+  done
+  local f log out; f=$(game_file "$id") || exit 1
+  log=$(nth_log "$id" "$nth") || exit 1
+  out=$(error_lines "$log" $all)
+  print -r -- "# $log"
+  if [[ -z $out ]]; then print "No errors."; else print -r -- "$out"; fi
+  # A crash report macOS wrote for Wine since this log started, if there is one.
+  setopt local_options null_glob
+  local -a crashes=(~/Library/Logs/DiagnosticReports/(#i)(wine|wineserver|${~${${(s:,:)$(process_names "$f")}[1]%.*}})*(.ips|.crash)(.N-.Nom))
+  local c
+  for c in $crashes; do
+    [[ $c -nt $log ]] && print -r -- "# macOS crash report: $c"
+  done
+  return 0
+}
+
+cmd_report() {
+  local id=$1 copy=0; [[ ${2:-} == --copy ]] && copy=1
+  local f; f=$(game_file "$id") || exit 1
+  local runtime rtv gptk; runtime=$(json "$LEYLINE_HOME/config.json" runtime "")
+  rtv=$([[ -x $runtime/bin/wine ]] && "$runtime/bin/wine" --version 2>/dev/null || print "not set")
+  gptk=$(json "$LEYLINE_HOME/config.json" gptk "")
+  local log="" errs=""
+  setopt local_options null_glob
+  local logs=("$LOG_DIR/$id"-<->-<->.log(Nom))
+  if (( ${#logs} )); then log=$logs[1]; errs=$(error_lines "$log" | head -40); fi
+  local body
+  body=$(
+    print -r -- "## Leyline report"
+    print
+    print -r -- "- Leyline: $VERSION"
+    print -r -- "- macOS: $(/usr/bin/sw_vers -productVersion), $(/usr/sbin/sysctl -n machdep.cpu.brand_string 2>/dev/null)"
+    print -r -- "- Wine runtime: $rtv"
+    print -r -- "- D3DMetal: ${${gptk:+set up}:-not set up}"
+    print -r -- "- Game: $(json "$f" name "$id"), running: ${${$(running_pid "$f" || true):+yes}:-no}"
+    print
+    print '```json'
+    $PLUTIL -convert json -r -o - -- "$f" | /usr/bin/sed 's|\\/|/|g'
+    print
+    print '```'
+    print
+    if [[ -z $log ]]; then print "No launch log yet."
+    else
+      print "Newest log: ${log:t}"
+      print
+      print '```'
+      if [[ -n $errs ]]; then print -r -- "$errs"; else print "No errors."; fi
+      print '```'
+    fi
+  )
+  # Nothing personal leaves the machine: the home folder and user name are replaced.
+  body=$(print -r -- "$body" | /usr/bin/sed -e "s|$HOME|~|g" -e "s|/Users/${USER:-nobody}|/Users/user|g" -e "s|\\\\[Uu]sers\\\\${USER:-nobody}|\\\\users\\\\user|g")
+  if (( copy )); then print -r -- "$body" | /usr/bin/pbcopy && print -u2 "Copied. Paste it into your issue."
+  else print -r -- "$body"; fi
+}
+
+cmd_stop() {
+  local id=$1; shift
+  local mode="" wait=0 detach=0
+  while (( $# )); do
+    case $1 in
+      --force|--bottle) mode=$1; shift ;;
+      -w|--wait) wait=1; shift ;;
+      -d|--detach) detach=1; shift ;;
+      *) die "usage: leyline stop <id> [--force|--bottle] [--wait|--detach]" ;;
+    esac
+  done
+  local f pid p runtime prefix; f=$(game_file "$id") || exit 1
+  # Watching the game wind down is the default at a terminal; the app and scripts get a quick return.
+  local talk=0; if (( wait )) || { [[ -t 2 ]] && (( ! detach )); }; then talk=1; fi
+  prefix=$(json "$f" prefix) || die "This game has no bottle (prefix) set."
+  runtime=$(json "$LEYLINE_HOME/config.json" runtime "")
+  pid=$(running_pid "$f" || true)
+  local name; name=$(json "$f" name "$id")
+  case $mode in
+    --force)
+      # The game may also be running from another Wine's bottle (they share the game files).
+      (( talk )) && [[ -n $pid ]] && print -u2 -r -- "Ending $name at once (pid $pid)"
+      mark_set "$id" ending
+      for p in ${=pid}; do /bin/kill -KILL "$p" 2>/dev/null; done
+      end_bottle "$prefix" "$runtime"
+      mark_clear "$id"
+      (( talk )) && print -u2 -r -- "Stopped"
+      return 0 ;;
+    --bottle)
+      [[ -z $pid ]] || die "The game is still running; quit it first."
+      end_bottle "$prefix" "$runtime"
+      mark_clear "$id"
+      return 0 ;;
+  esac
+  if [[ -z $pid ]]; then
+    end_bottle "$prefix" "$runtime"; mark_clear "$id"
+    print "stopped"; return 0
+  fi
+  # A normal quit, as if you pressed Cmd-Q in the game: Wine turns it into WM_CLOSE / end session.
+  # Sent straight to each process (no System Events); SIGTERM if it isn't a GUI app.
+  mark_set "$id" ending
+  (( talk )) && print -u2 -r -- "Asking $name to quit (pid $pid)"
+  for p in ${=pid}; do
+    [[ $(/usr/bin/osascript -l JavaScript -e "ObjC.import('AppKit');
+      var a = \$.NSRunningApplication.runningApplicationWithProcessIdentifier($p);
+      (a && !a.isNil() && a.terminate) ? 'ok' : 'no'" 2>/dev/null) == ok ]] || /bin/kill -TERM "$p" 2>/dev/null
+  done
+  (( talk )) || return 0
+  W_TALK=1
+  if watch_game "$f" "$id" stopped 20 0; then
+    end_bottle "$prefix" "$runtime"
+    return 0
+  fi
+  print -u2 -r -- "$name is still running after 20s. End it now with: leyline stop $id --force"
+  return 4
+}
+
+cmd_run() {
+  local id=$1; shift
+  local wait=0 detach=0; local -a args
+  while (( $# )); do
+    case $1 in
+      -w|--wait) wait=1; shift ;;
+      -d|--detach) detach=1; shift ;;
+      --) shift; args=("$@"); break ;;
+      *) die "Unknown option for run: $1 (put the program's own arguments after --)" ;;
+    esac
+  done
+
+  load_game "$id"
+  [[ -n $G_EXE ]] || die "$G_NAME has no program (exe) set."
+  game_state "$G_FILE" "$id"
+  [[ $S_STATE == stopped ]] || die "$G_NAME is already $S_STATE (in Leyline or another Wine). Quit it first."
+
+  game_env strict
+  shader_compiler apply
+  # The game isn't running (checked above), so whatever is left in its bottle is a previous
+  # session's leftovers (services, a stuck winedevice.exe): end them, and start a fresh wineserver.
+  end_bottle "$G_PREFIX" "$G_RUNTIME"
 
   mkdir -p "$LOG_DIR"
   local log="$LOG_DIR/$id-$(date +%Y%m%d-%H%M%S).log"
-  cd "$workdir" || die "The game folder for $name isn't at $workdir."
+  cd "$G_WORKDIR" || die "The game folder for $G_NAME isn't at $G_WORKDIR."
   # Run the x86_64 loader directly (not via arch) so dyld environment variables survive.
-  nohup "$runtime/bin/wine" "$exe" >"$log" 2>&1 </dev/null &!
+  nohup "$G_RUNTIME/bin/wine" "$G_EXE" "${args[@]}" >"$log" 2>&1 </dev/null &!
+  local wpid=$!
+  mark_set "$id" starting "$wpid"
   print -r -- "$log"
+
+  # At a terminal (or with --wait) show the game's state as it changes. The app and scripts
+  # get their answer straight away and ask 'leyline status' when they want to know more.
+  local follow=0
+  if (( wait )) || { [[ -t 2 ]] && (( ! detach )); }; then follow=1; fi
+  (( follow )) || return 0
+  W_TALK=1
+  local rc
+  if (( wait )); then
+    watch_game "$G_FILE" "$id" stopped 0; rc=$?
+    if (( ! W_SEEN_ACTIVE )); then
+      print -u2 -r -- "$G_NAME stopped before it became active. Look at: leyline errors $id"
+      error_lines "$log" | head -5 | sed 's/^/  /' >&2
+      return 1
+    fi
+    return 0
+  fi
+  watch_game "$G_FILE" "$id" active 120; rc=$?
+  case $rc in
+    0) print -u2 -r -- "$G_NAME is up. Quit it with: leyline stop $id" ; return 0 ;;
+    1) print -u2 -r -- "$G_NAME stopped before it became active. Look at: leyline errors $id"
+       error_lines "$log" | head -5 | sed 's/^/  /' >&2
+       return 1 ;;
+    *) print -u2 -r -- "$G_NAME is still starting after 120s. Keep watching: leyline watch $id  (errors: leyline errors $id)"
+       return 4 ;;
+  esac
 }
 
-(( $# )) || { sed -n '4,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 }
-case $1 in
-  list)   cmd_list ;;
-  run)    (( $# == 2 )) || die "usage: leyline run <id>"; cmd_run "$2" ;;
-  status) (( $# == 2 )) || die "usage: leyline status <id>"; cmd_status "$2" ;;
-  stop)   (( $# >= 2 )) || die "usage: leyline stop <id> [--force]"; cmd_stop "$2" "${3:-}" ;;
-  logs)   (( $# == 2 )) || die "usage: leyline logs <id>"; cmd_logs "$2" ;;
-  *)      die "Unknown command: $1 (list, run, status, stop, logs)" ;;
+# ---------------------------------------------------------------------------------------------
+# Terminal control: wine, exec, shell, open
+
+# bottle_cwd: the folder commands start in: the game's own, else the bottle's C: drive.
+bottle_cwd() { cd "$G_WORKDIR" 2>/dev/null || cd "$G_PREFIX/drive_c" }
+
+cmd_wine() {
+  load_game "$1"; shift
+  (( $# )) || die "usage: leyline wine <id> <program or wine arguments>   e.g. leyline wine $G_ID winecfg"
+  game_env soft; bottle_cwd
+  exec "$G_RUNTIME/bin/wine" "$@"
+}
+
+cmd_exec() {
+  load_game "$1"; shift
+  [[ ${1:-} == -- ]] && shift
+  (( $# )) || die "usage: leyline exec <id> <command...>   e.g. leyline exec $G_ID wineserver -k"
+  game_env soft; bottle_cwd
+  export PATH="$G_RUNTIME/bin:$PATH"
+  exec "$@"
+}
+
+cmd_shell() {
+  load_game "$1"
+  game_env soft; bottle_cwd
+  export PATH="$G_RUNTIME/bin:$PATH" LEYLINE_GAME=$G_ID
+  [[ -t 1 ]] && print -u2 -- "Shell for $G_NAME. WINEPREFIX is set and wine is on your PATH. Type exit to leave."
+  exec ${SHELL:-/bin/zsh} -i
+}
+
+cmd_open() {
+  load_game "$1"
+  case ${2:-game} in
+    game)   [[ -d $G_WORKDIR ]] || G_WORKDIR=$G_PREFIX/drive_c; /usr/bin/open -- "$G_WORKDIR" ;;
+    bottle) /usr/bin/open -- "$G_PREFIX" ;;
+    logs)   mkdir -p "$LOG_DIR"; /usr/bin/open -- "$LOG_DIR" ;;
+    *)      die "usage: leyline open <id> [game|bottle|logs]" ;;
+  esac
+}
+
+# ---------------------------------------------------------------------------------------------
+# Setup: bottle, config
+
+cmd_bottle() {
+  local sub=${1:-}; (( $# )) && shift
+  case $sub in
+    new)
+      local target=${1:-default} dir
+      if [[ $target == */* || $target == ~* ]]; then dir=${target:a}; else dir=$LEYLINE_HOME/Bottles/$target; fi
+      [[ ! -e $dir/system.reg ]] || die "A bottle already exists at $dir."
+      local runtime; runtime=$(json "$LEYLINE_HOME/config.json" runtime "")
+      [[ -x $runtime/bin/wine ]] || die "Set the Wine runtime first: leyline config runtime <folder>"
+      mkdir -p "$dir" || die "Couldn't create $dir."
+      print -u2 -- "Creating the bottle at $dir ..."
+      WINEPREFIX=$dir WINEDLLOVERRIDES="mscoree,mshtml=" WINEDEBUG=-all \
+        "$runtime/bin/wine" wineboot -i >/dev/null 2>&1 || true
+      WINEPREFIX=$dir "$runtime/bin/wineserver" -w 2>/dev/null || true
+      [[ -f $dir/system.reg && -d $dir/drive_c ]] || die "Wine didn't set the bottle up. Try: WINEPREFIX='$dir' '$runtime/bin/wine' wineboot -i"
+      print -r -- "$dir" ;;
+    list)
+      setopt local_options null_glob
+      local -a found; local d f
+      for d in "$LEYLINE_HOME"/Bottles/*(/); do [[ -f $d/system.reg ]] && found+=("$d"); done
+      for f in "$LEYLINE_HOME"/games/*.json; do
+        d=$(json "$f" prefix "")
+        [[ -n $d && -f $d/system.reg ]] && found+=("$d")
+      done
+      print -rl -- ${(u)found} ;;
+    *) die "usage: leyline bottle new [name|path]  |  leyline bottle list" ;;
+  esac
+}
+
+cmd_config() {
+  local cfg="$LEYLINE_HOME/config.json" k=${1:-} v=${2:-}
+  if [[ -z $k ]]; then
+    [[ -f $cfg ]] || die "Nothing is set up yet. Start with: leyline config runtime <folder>"
+    $PLUTIL -convert json -r -o - -- "$cfg"; return
+  fi
+  [[ $k == (runtime|gptk) ]] || die "Settings are runtime and gptk, not '$k'."
+  if (( $# == 1 )); then json "$cfg" "$k" || exit 1; return; fi
+  if [[ $v == --unset ]]; then $PLUTIL -remove "$k" "$cfg" 2>/dev/null || true; return; fi
+  v=${v:a}
+  if [[ $k == runtime ]]; then
+    [[ -x $v/bin/wine ]] || die "$v isn't a Wine runtime: there's no bin/wine in it."
+  else
+    [[ -f $v/external/libd3dshared.dylib ]] || die "$v isn't a Game Porting Toolkit folder: there's no external/libd3dshared.dylib in it."
+  fi
+  if [[ ! -f $cfg ]]; then
+    mkdir -p "$LEYLINE_HOME"; print -r -- '{"runtime":""}' >"$cfg"
+  fi
+  jset "$cfg" "$k" string "$v"
+}
+
+# ---------------------------------------------------------------------------------------------
+
+(( $# )) || { usage >&2; exit 2 }
+cmd=$1; shift
+case $cmd in
+  -h|--help|help) usage ;;
+  list)    cmd_list ;;
+  add)     cmd_add "$@" ;;
+  remove|rm) (( $# >= 1 && $# <= 2 )) || die "usage: leyline remove <id> [--yes]"; cmd_remove "$@" ;;
+  show)    (( $# == 1 )) || die "usage: leyline show <id>"; cmd_show "$1" ;;
+  get)     (( $# == 2 )) || die "usage: leyline get <id> <key>"; cmd_get "$@" ;;
+  set)     (( $# == 3 )) || die "usage: leyline set <id> <key> <value>"; cmd_set "$@" ;;
+  unset)   (( $# == 2 )) || die "usage: leyline unset <id> <key>"; cmd_unset "$@" ;;
+  edit)    (( $# == 1 )) || die "usage: leyline edit <id>"; cmd_edit "$1" ;;
+  run)     (( $# >= 1 )) || die "usage: leyline run <id> [--wait] [-- args]"; cmd_run "$@" ;;
+  status)  (( $# <= 2 )) || die "usage: leyline status [<id> [--long|--json]]"; cmd_status "$@" ;;
+  watch)   (( $# == 1 )) || die "usage: leyline watch <id>"; cmd_watch "$1" ;;
+  wait)    (( $# >= 2 )) || die "usage: leyline wait <id> <active|stopped> [--timeout seconds]"; cmd_wait "$@" ;;
+  stop)    (( $# >= 1 )) || die "usage: leyline stop <id> [--force|--bottle] [--wait|--detach]"; cmd_stop "$@" ;;
+  logs)    (( $# >= 1 && $# <= 2 )) || die "usage: leyline logs <id> [--follow|--cat]"; cmd_logs "$1" "${2:-}" ;;
+  errors)  (( $# >= 1 )) || die "usage: leyline errors <id> [--all] [--log N]"; cmd_errors "$@" ;;
+  report)  (( $# >= 1 && $# <= 2 )) || die "usage: leyline report <id> [--copy]"; cmd_report "$@" ;;
+  version|--version) print "leyline $VERSION" ;;
+  wine)    (( $# >= 1 )) || die "usage: leyline wine <id> [args...]"; cmd_wine "$@" ;;
+  exec)    (( $# >= 1 )) || die "usage: leyline exec <id> <command...>"; cmd_exec "$@" ;;
+  shell)   (( $# == 1 )) || die "usage: leyline shell <id>"; cmd_shell "$1" ;;
+  open)    (( $# >= 1 && $# <= 2 )) || die "usage: leyline open <id> [game|bottle|logs]"; cmd_open "$@" ;;
+  bottle)  cmd_bottle "$@" ;;
+  config)  (( $# <= 2 )) || die "usage: leyline config [runtime|gptk [folder]]"; cmd_config "$@" ;;
+  *)       die "Unknown command: $cmd. Run 'leyline help' for the list." ;;
 esac

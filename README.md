@@ -53,6 +53,7 @@ There are three parts:
 - **A frame cap that works.** D3DMetal has no limiter, so extra frames just heat your Mac. Leyline holds 60 fps by default.
 - **Quit means quit.** It asks the game to close, ends it if it hangs, and clears what it left behind.
 - **Headphones.** Plug in, unplug or switch mid-game and the sound follows.
+- **Full terminal control.** Add, run, tune and script every game with `leyline`, and run anything inside a game's bottle. See [CLI.md](docs/CLI.md).
 - **Mouse and text.** One wheel click is one notch, and Chinese, Japanese and Korean text uses macOS fonts instead of boxes.
 - **Plain files.** Each game is one small JSON file you can read, back up or edit.
 
@@ -69,7 +70,7 @@ Leyline is an **early preview**. We built it to run one game properly first: Blo
 
 ## Install
 
-1. Download `Leyline-0.1.0.zip` from the [latest release](https://github.com/leylinehq/leyline/releases/latest) and unzip it.
+1. Download `Leyline-0.2.0.zip` from the [latest release](https://github.com/leylinehq/leyline/releases/latest) and unzip it.
 2. Move **Leyline.app** to Applications and open it. [First launch](docs/INSTALL.md#first-launch) explains the macOS prompt.
 3. In Settings, choose your Wine runtime and your Game Porting Toolkit folder.
 

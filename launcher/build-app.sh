@@ -1,13 +1,13 @@
 #!/bin/zsh
 # Builds Leyline.app from the Swift package and the leyline CLI.
 #   ./build-app.sh            → build/Leyline.app
-#   ./build-app.sh --install  → also copies it to ~/Applications
+#   ./build-app.sh --install  → also copies it to ~/Applications and links `leyline` into ~/.local/bin
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 HERE=${0:A:h}
 REPO=${HERE:h}
 OUT=$HERE/build/Leyline.app
-VERSION=0.1.0
+VERSION=0.2.0
 
 cd "$HERE/app"
 swift build -c release
@@ -18,6 +18,7 @@ mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
 cp "$BIN" "$OUT/Contents/MacOS/Leyline"
 cp "$HERE/cli/leyline" "$OUT/Contents/Resources/leyline"
 chmod +x "$OUT/Contents/Resources/leyline"
+cp "$HERE/cli/_leyline" "$OUT/Contents/Resources/_leyline"
 cp "$REPO/brand/icon/Leyline.icns" "$OUT/Contents/Resources/Leyline.icns"
 
 cat > "$OUT/Contents/Info.plist" <<PLIST
@@ -57,4 +58,9 @@ if [[ ${1:-} == --install ]]; then
   rm -rf "$HOME/Applications/Leyline.app"
   cp -R "$OUT" "$HOME/Applications/Leyline.app"
   echo "installed: $HOME/Applications/Leyline.app"
+  # Put the command on your PATH (add ~/.local/bin to PATH if it isn't there) and its completion in place.
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/share/zsh/site-functions"
+  ln -sfn "$HOME/Applications/Leyline.app/Contents/Resources/leyline" "$HOME/.local/bin/leyline"
+  ln -sfn "$HOME/Applications/Leyline.app/Contents/Resources/_leyline" "$HOME/.local/share/zsh/site-functions/_leyline"
+  echo "command: $HOME/.local/bin/leyline"
 fi

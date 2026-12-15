@@ -4,9 +4,19 @@ All notable changes to Leyline. This project follows [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.2.0]: terminal control and headphones
+
 ### Added
 
+- **Game states.** Every game is `starting`, `active`, `ending` or `stopped`, and `run`, `stop`, `status`, `list`, `watch` and `wait` all show it. At a terminal, `leyline run` shows the game start and `leyline stop` shows it end. `status --long` adds uptime, CPU, memory and bottle leftovers; `status --json` is for scripts.
+- **Full terminal control.** `leyline add <program.exe>` adds a game without opening the app, and `remove`, `show`, `get`, `set`, `unset` and `edit` manage it. `run` takes `--wait` and program arguments after `--`. `wine`, `exec` and `shell` run anything inside a game's bottle with its environment set, `bottle new` creates a bottle, `config` sets the runtime and D3DMetal folders, `logs --follow` streams the log, `errors` pulls the errors out of it (repeats counted, usual noise hidden), and `report` makes a bug report to paste into an issue with your home folder and user name removed. Tab completion is included. See [docs/CLI.md](docs/CLI.md).
 - **Headphones follow you.** Plug in, unplug or switch your output mid-game and the sound moves with it. Before, a game stayed on the device it opened with, so it kept playing to the speakers or went silent. Patch 0011; set `LEYLINE_AUDIO_FOLLOW_DEFAULT=0` to turn it off.
+
+### Changed
+
+- `leyline status` and `leyline list` say `active` where they said `running`, and can also say `starting` or `ending`. Exit codes are unchanged: `status` exits 0 unless the game is stopped (3).
+- At a terminal, `leyline run` and `leyline stop` stay and show the game change state. The app and scripts without a terminal return at once as before; `--wait` and `--detach` choose either way.
+- Eleven Wine patches, up from ten.
 
 ## [0.1.0]: early preview
 
@@ -29,5 +39,6 @@ The first public release. We built it to run one game properly first.
 - The app is ad-hoc signed, not notarized.
 - One game is rated so far: Blood Strike, Playable.
 
-[Unreleased]: https://github.com/leylinehq/leyline/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/leylinehq/leyline/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/leylinehq/leyline/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/leylinehq/leyline/releases/tag/v0.1.0

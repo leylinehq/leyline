@@ -1,40 +1,182 @@
-# The `leyline` CLI
+# The `leyline` command
 
-`leyline` is the single launch path. The app, scripts and Game Mode all go through it, so what the app does you can do from a terminal. It's one zsh script: `launcher/cli/leyline`. Inside the app it lives at `Leyline.app/Contents/Resources/leyline`.
+`leyline` is the single launch path. The app, scripts and Game Mode all go through it, so anything the app does you can do from a terminal, and a few things only the terminal does. It's one zsh script: `launcher/cli/leyline`. Inside the app it lives at `Leyline.app/Contents/Resources/leyline`.
 
 ```
-leyline list                       one line per game: <id> <TAB> <name> <TAB> running|stopped
-leyline run <id>                   launch a game; prints the log path once it has started
-leyline status <id>                "running <pid> [<pid>…]" or "stopped"; exit 0 or 3
-leyline stop <id> [--force|--bottle]
-leyline logs <id>                  path of the newest log
+leyline add <program.exe> [options]     add a game
+leyline run <id>                        launch it
+leyline status                          every game and its state
 ```
 
-`<id>` is a game's file name without `.json` in the games folder.
+## Put it on your PATH
 
-## Commands
+`./launcher/build-app.sh --install` links the command into `~/.local/bin` and installs tab completion. Make sure `~/.local/bin` is on your `PATH` and `~/.local/share/zsh/site-functions` is on your `fpath`.
+
+Or link it yourself:
+
+```bash
+ln -s ~/Applications/Leyline.app/Contents/Resources/leyline ~/.local/bin/leyline
+```
+
+`<id>` is a game's file name without `.json` in the games folder. Run `leyline help` for the whole list, and `leyline version` for the version.
+
+## Set up
+
+```bash
+leyline config runtime ~/path/to/leyline-runtime     # the folder with bin/wine
+leyline config gptk ~/path/to/game-porting-toolkit   # optional, for D3DMetal
+leyline bottle new                                   # a Windows C: drive, at ~/Library/Application Support/Leyline/Bottles/default
+```
+
+| Command | What it does |
+|---|---|
+| `config` | Prints the settings. `config <key>` prints one; `config <key> <folder>` sets it; `config <key> --unset` clears it. Keys are `runtime` and `gptk`. Both are checked before they're saved. |
+| `bottle new [name\|path]` | Creates a bottle. A bare name goes in Leyline's `Bottles` folder; a path is used as it is. |
+| `bottle list` | The bottles Leyline knows about: the ones in its `Bottles` folder and the ones your games use. |
+
+## Add and manage games
+
+```bash
+leyline add ~/Games/Foo/Foo.exe --name "Foo"              # a program on your Mac
+leyline add 'C:\Games\Foo\Foo.exe' --prefix ~/bottles/x   # a Windows path in a bottle
+leyline add Foo.exe --set fps_limit=120 --rating playable --run
+```
+
+`add` works out the rest the way the app does:
+
+- A program inside a bottle (a folder that holds `drive_c` and `system.reg`) uses that bottle.
+- Any other program runs from the default bottle through its `Z:` drive, so nothing is copied. Use `--prefix` to pick another bottle.
+- The game starts in the program's own folder and is recognised by its file name.
+
+| Option | Meaning |
+|---|---|
+| `--name <text>` | Name in the library. Default: the file name. |
+| `--id <id>` | The id used on the command line. Default: made from the name, with `-2`, `-3` if it's taken. |
+| `--prefix <bottle>` | The bottle to use. |
+| `--workdir <folder>` | The folder to start in. |
+| `--processes <list>` | Comma-separated program names that show it's running. |
+| `--backend <name>` | `d3dmetal` (default) or `wined3d`. |
+| `--rating <name>` | `flawless`, `playable`, `tweaks`, `broken` or `untested`. |
+| `--steam-appid <n>` | Used for artwork. |
+| `--set <key=value>` | Any [setting](GAME-CONFIG.md). Repeat it. |
+| `--replace` | Overwrite a game that already has this id. |
+| `--run` | Start it once it's added. |
+
+Games you add show up in the app the next time you switch to it.
+
+| Command | What it does |
+|---|---|
+| `show <id>` | Prints the game's settings as JSON. |
+| `get <id> <key>` | Prints one setting. Exit 1 if it isn't set. |
+| `set <id> <key> <value>` | Changes a setting, checking the value. Option names work without the `options.` prefix: `leyline set foo fps_limit 144`. |
+| `unset <id> <key>` | Puts a setting back to its default. |
+| `edit <id>` | Opens the settings file in `$VISUAL` or `$EDITOR`. It's checked before it replaces the original. |
+| `remove <id> [--yes]` | Removes the game from the library. Its files and bottle stay. |
+
+## Run
+
+### States
+
+Every game is in one of four states, and the commands show you which.
+
+| State | Meaning |
+|---|---|
+| `starting` | Launched, but not yet running as a Windows program. Wine's loader is still handing over. |
+| `active` | The game's processes are running. |
+| `ending` | You asked it to quit with `leyline stop` and it hasn't finished. |
+| `stopped` | Nothing of the game is running. |
+
+`run` and `stop` leave a small marker in `~/Library/Application Support/Leyline/state` while a game is starting or ending. It's cleared as soon as that's over, so a crash never leaves a game stuck in a state.
 
 ### `run`
 
-Prepares the environment from the game's settings, then starts the game and returns. It refuses to start when the game is already running, and it clears whatever a previous session left in the game's bottle first. It exits non-zero with a plain message when something is missing: no runtime, no bottle, D3DMetal not imported.
+```
+leyline run <id> [--wait | --detach] [-- <program arguments>]
+```
 
-The log of the launch goes to `~/Library/Logs/Leyline/<id>-<date>.log`.
+Prepares the environment from the game's settings, starts the game and prints the log path. At a terminal it then shows the game's state as it changes:
+
+```
+~/Library/Logs/Leyline/foo-20261215-180249.log
+00:00  starting  pid 15714
+00:01  active    pid 15714
+Foo is up. Quit it with: leyline stop foo
+```
+
+It refuses to start when the game is already starting, active or ending, and it clears whatever a previous session left in the game's bottle first. It exits non-zero with a plain message when something is missing: no runtime, no bottle, D3DMetal not imported.
+
+- `--wait` stays until the game quits and shows every change on the way, which suits scripts. It exits 1 if the game stopped without ever becoming active, with the first errors from its log.
+- `--detach` returns at once, even at a terminal. The app and scripts without a terminal always do.
+- Without either, the command waits up to two minutes for `active`, then exits 4 and tells you how to keep watching.
+- Everything after `--` goes to the program: `leyline run foo -- -windowed -nosound`.
+
+The launch log goes to `~/Library/Logs/Leyline/<id>-<date>.log`.
 
 ### `status`
 
-Looks for the game's [process names](GAME-CONFIG.md) in the running processes, including another Wine's copy of the same files, because two copies can't share a game folder.
+```
+leyline status [<id>] [--long | --json]
+```
+
+| Form | What it prints |
+|---|---|
+| `status <id>` | The state, then the process ids: `active 15714`, `starting 15714`, `ending 15714`, or `stopped`. Exit 0 unless it's stopped (3). |
+| `status` | A table of every game: id, state, uptime, name. |
+| `status <id> --long` | State, processes, uptime, CPU, memory, the bottle (and how many processes it holds), backend and newest log. It warns when a stopped game left processes behind in its bottle. |
+| `status <id> --json` | The same as JSON, for scripts. |
+
+It looks for the game's [process names](GAME-CONFIG.md) in the running processes, including another Wine's copy of the same files, because two copies can't share a game folder. `list` shows the same states, one line per game.
+
+### `watch` and `wait`
+
+`watch <id>` follows a game and prints each change of state until you press Ctrl-C. `wait <id> active|stopped [--timeout <seconds>]` blocks until the game gets there: exit 0 when it does, 1 if it stopped before it ever became active, 4 on timeout.
+
+```bash
+leyline run foo --detach && leyline wait foo active --timeout 90 && echo "Foo is up"
+```
 
 ### `stop`
 
 | Form | What it does |
 |---|---|
-| `stop <id>` | Asks every game process to quit, like ⌘Q in the game. If the game isn't running, it ends whatever is left in its bottle. |
+| `stop <id>` | Asks every game process to quit, like ⌘Q in the game, then shows it ending and stopped, and clears what it left in the bottle. If the game isn't running, it just ends whatever is left in its bottle. |
 | `stop <id> --force` | Ends the game's processes and everything in its bottle at once. Unsaved progress is lost. |
 | `stop <id> --bottle` | Ends only the leftovers in the bottle. Refuses while the game is running. |
 
+At a terminal `stop` waits up to 20 seconds for the game to end, then exits 4 and suggests `--force`. `--wait` does the same without a terminal; `--detach` sends the quit and returns.
+
 ### `logs`
 
-Prints the path of the game's newest launch log.
+`logs <id>` prints the path of the game's newest launch log. `--follow` streams it, `--cat` prints it.
+
+### `errors`
+
+```
+leyline errors <id> [--all] [--log N]
+```
+
+Pulls the errors out of a game's launch log: Wine `err:` lines, `wineserver crashed`, unhandled exceptions, assertions and failures. Each distinct error shows once with a count, so a message repeated a thousand times is one line. The Kerberos and sandbox messages Wine always prints on macOS are hidden; `--all` brings them back. `--log 2` reads the second newest log. If macOS wrote a crash report for Wine after the log started, its path is listed.
+
+### `report`
+
+```
+leyline report <id> [--copy]
+```
+
+Prints a bug report to paste into an [issue](https://github.com/leylinehq/leyline/issues): Leyline, macOS and Wine versions, the game's settings and its errors. Your home folder and user name are replaced before it's printed. `--copy` puts it on the clipboard instead.
+
+## Terminal control
+
+These run inside a game's bottle with the same environment the game gets: `WINEPREFIX`, the DLL overrides, D3DMetal when it's set up, and the runtime's `bin` folder on `PATH`. They start in the game's folder.
+
+| Command | What it does |
+|---|---|
+| `wine <id> <args…>` | Runs the runtime's `wine`. `leyline wine foo winecfg`, `regedit`, `cmd`, `notepad`, `start /unix ~/Downloads/setup.exe`. |
+| `exec <id> <command…>` | Runs any command with that environment: `leyline exec foo wineserver -k`, or a tool you installed yourself, like `winetricks`. |
+| `shell <id>` | Opens your shell with the same environment. Type `exit` to leave. |
+| `open <id> [game\|bottle\|logs]` | Shows the game's folder, its bottle or the log folder in Finder. |
+
+These don't stop you running things while the game is up, so `regedit` works mid-session. They exit with the command's own exit code.
 
 ## Environment
 
@@ -45,4 +187,4 @@ Prints the path of the game's newest launch log.
 
 ## Exit codes
 
-`0` success. `1` an error with a message on stderr. `2` usage. `3` from `status` when the game is stopped.
+`0` success. `1` an error with a message on stderr. `2` usage. `3` from `status` when the game is stopped. `4` a wait that ran out of time (`run`, `stop`, `wait`).
