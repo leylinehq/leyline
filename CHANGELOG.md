@@ -4,6 +4,13 @@ All notable changes to Leyline. This project follows [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.2.1]: crash reports and environment variables
+
+### Added
+
+- **Per-game environment variables.** `leyline env <id> NAME=value` (or `leyline set <id> env.NAME value`, or `leyline add … --env NAME=value`) sets variables for one game. They reach `run`, `wine`, `exec` and `shell` and win over Leyline's own, so a workaround for a stubborn game never needs a code change.
+- **`leyline crash`** explains a Wine or CrossOver crash report: which program crashed, where, in which thread, what else was running, and a plain-words hint. `leyline errors` now folds a crash report in a game's log into one line instead of hundreds of lines of module and thread lists.
+
 ## [0.2.0]: terminal control and headphones
 
 ### Added
@@ -39,6 +46,7 @@ The first public release. We built it to run one game properly first.
 - The app is ad-hoc signed, not notarized.
 - One game is rated so far: Blood Strike, Playable.
 
-[Unreleased]: https://github.com/leylinehq/leyline/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/leylinehq/leyline/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/leylinehq/leyline/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/leylinehq/leyline/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/leylinehq/leyline/releases/tag/v0.1.0

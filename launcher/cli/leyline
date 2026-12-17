@@ -12,7 +12,7 @@ zmodload zsh/datetime
 LEYLINE_HOME=${LEYLINE_HOME:-$HOME/Library/Application Support/Leyline}
 LOG_DIR=${LEYLINE_LOG_DIR:-$HOME/Library/Logs/Leyline}
 PLUTIL=/usr/bin/plutil
-VERSION=0.2.0
+VERSION=0.2.1
 STATE_DIR=$LEYLINE_HOME/state
 
 usage() {
@@ -28,6 +28,7 @@ Games
   set <id> <key> <value>        change a setting (hud, fps_limit, backend, name, ...)
   unset <id> <key>              put a setting back to its default
   edit <id>                     edit the settings file in $VISUAL / $EDITOR
+  env <id> [NAME[=value]]       the game's environment variables: list, read, set (--unset NAME removes)
 
 Running
   run <id> [--wait] [-- args]   launch a game and show it start; prints the log path
@@ -39,6 +40,7 @@ Running
   logs <id> [--follow|--cat]    path of the newest log (or follow it, or print it)
   errors <id> [--all] [--log N] the errors from the newest log, repeats counted, usual noise hidden
   report <id> [--copy]          a bug report to paste into an issue: versions, settings and errors
+  crash <file>|--clipboard      explain a pasted Wine crash report: what crashed, where, and what it means
 
 Terminal control
   wine <id> [args...]           run the runtime's wine inside the game's bottle (winecfg, regedit, cmd ...)
@@ -71,8 +73,9 @@ truthy() { [[ $1 == (1|true|yes|on) ]] }
 # jset <file> <key.path> <string|integer|bool> <value>: write one value, keeping the rest.
 jset() {
   local f=$1 k=$2 t=$3 v=$4
-  if [[ $k == options.* ]] && ! $PLUTIL -type options "$f" >/dev/null 2>&1; then
-    $PLUTIL -insert options -dictionary "$f" || die "Couldn't write $f."
+  if [[ $k == *.* ]]; then
+    local parent=${k%%.*}
+    $PLUTIL -type "$parent" "$f" >/dev/null 2>&1 || $PLUTIL -insert "$parent" -dictionary "$f" || die "Couldn't write $f."
   fi
   $PLUTIL -replace "$k" "-$t" "$v" "$f" || die "Couldn't write $k to $f."
 }
@@ -267,6 +270,19 @@ shader_compiler() {  # shader_compiler <apply|check>
   fi
 }
 
+# game_env_vars <file>: the game's own environment variables, one NAME=value per line.
+game_env_vars() {
+  $PLUTIL -extract env xml1 -o - -- "$1" 2>/dev/null | /usr/bin/awk '
+    function dec(s) { gsub(/&lt;/, "<", s); gsub(/&gt;/, ">", s); gsub(/&quot;/, "\"", s); gsub(/&apos;/, "\047", s); gsub(/&amp;/, "\\&", s); return s }
+    /^[ \t]*<key>/ { k = $0; sub(/^[ \t]*<key>/, "", k); sub(/<\/key>.*$/, "", k); next }
+    k != "" && /<string\/>/ { print k "="; k = ""; next }
+    k != "" && /<string>/ { v = $0; sub(/^[ \t]*<string>/, "", v); sub(/<\/string>.*$/, "", v); print k "=" dec(v); k = ""; next }
+    k != "" && /<integer>|<real>/ { v = $0; sub(/^[ \t]*<[a-z]+>/, "", v); sub(/<\/[a-z]+>.*$/, "", v); print k "=" v; k = ""; next }
+    k != "" && /<true\/>/ { print k "=1"; k = ""; next }
+    k != "" && /<false\/>/ { print k "=0"; k = "" }
+  '
+}
+
 # game_env <strict|soft>: exports the environment the game's settings ask for. Strict (a launch)
 # stops when D3DMetal is missing; soft (wine, exec, shell) carries on without it.
 game_env() {
@@ -307,6 +323,14 @@ game_env() {
       die "D3DMetal isn't installed. Import it from Apple's Game Porting Toolkit: leyline config gptk <folder>"
     fi
   fi
+
+  # The game's own variables come last, so they win over everything above.
+  local line name
+  for line in ${(f)"$(game_env_vars "$f")"}; do
+    name=${line%%=*}
+    [[ $name == [A-Za-z_][A-Za-z0-9_]# && $name != WINEPREFIX ]] || continue
+    export "$name=${line#*=}"
+  done
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -361,6 +385,12 @@ apply_setting() {
       [[ $v == (leyline|microsoft) ]] || die "shader_compiler is leyline or microsoft, not '$v'."
       jset "$f" "$k" string "$v" ;;
     options.microsoft_compiler_dll|options.dll_overrides|options.winedebug) jset "$f" "$k" string "$v" ;;
+    env.*)
+      local name=${k#env.}
+      [[ $name == [A-Za-z_][A-Za-z0-9_]# ]] || die "'$name' isn't a valid variable name (letters, digits and _, not starting with a digit)."
+      [[ $name != WINEPREFIX ]] || die "WINEPREFIX is the game's bottle. Change it with: leyline set <id> prefix <bottle>"
+      [[ $v != *$'\n'* ]] || die "A variable's value can't contain a line break."
+      jset "$f" "$k" string "$v" ;;
     last_played) die "last_played is kept by the app." ;;
     options.*) # an option this version doesn't know: keep its type
       case ${(L)v} in
@@ -368,7 +398,7 @@ apply_setting() {
         <->)        jset "$f" "$k" integer "$v" ;;
         *)          jset "$f" "$k" string "$v" ;;
       esac ;;
-    *) die "Unknown setting '$k'. See 'leyline show <id>' for the ones this game has." ;;
+    *) die "Unknown setting '$k'. See 'leyline show <id>' for the ones this game has, or set a variable with env.NAME." ;;
   esac
 }
 
@@ -389,6 +419,7 @@ program runs from the default bottle through its Z: drive, so nothing is copied.
   --rating <name>      flawless, playable, tweaks, broken or untested
   --steam-appid <n>    for artwork
   --set <key=value>    any other setting, like --set fps_limit=120 (repeat it for several)
+  --env <NAME=value>   an environment variable for the game (repeat it for several)
   --replace            overwrite a game that already has this id
   --run                start it as soon as it's added
 EOF
@@ -404,12 +435,12 @@ cmd_add() {
   while (( $# )); do
     case $1 in
       -h|--help) add_usage; return 0 ;;
-      --name|--id|--prefix|--workdir|--processes|--backend|--rating|--steam-appid|--set)
+      --name|--id|--prefix|--workdir|--processes|--backend|--rating|--steam-appid|--set|--env)
         (( $# >= 2 )) || die "$1 needs a value."
         case $1 in
           --name) name=$2 ;; --id) id=$2 ;; --prefix) prefix=$2 ;; --workdir) workdir=$2 ;;
           --processes) procs=$2 ;; --backend) backend=$2 ;; --rating) rating=$2 ;;
-          --steam-appid) appid=$2 ;; --set) sets+=("$2") ;;
+          --steam-appid) appid=$2 ;; --set) sets+=("$2") ;; --env) [[ $2 == *=* ]] || die "--env takes NAME=value, not '$2'."; sets+=("env.$2") ;;
         esac
         shift 2 ;;
       --replace) replace=1; shift ;;
@@ -480,7 +511,7 @@ cmd_add() {
     [[ -z $appid ]] || apply_setting "$tmp" steam_appid "$appid"
     local s
     for s in "${sets[@]}"; do
-      [[ $s == [A-Za-z_.]##=* ]] || die "--set takes key=value, not '$s'."
+      [[ $s == [A-Za-z0-9_.]##=* ]] || die "--set takes key=value, not '$s'."
       apply_setting "$tmp" "${s%%=*}" "${s#*=}"
     done
   ) || { rm -f "$tmp"; exit 1 }
@@ -488,6 +519,30 @@ cmd_add() {
   print -r -- "Added $name as '$id'. Start it with: leyline run $id"
   (( runafter )) && cmd_run "$id"
   return 0
+}
+
+cmd_env() {
+  local id=$1; shift
+  local f; f=$(game_file "$id") || exit 1
+  if (( ! $# )); then game_env_vars "$f"; return 0; fi
+  local a tmp; tmp=$(mktemp "$LEYLINE_HOME/games/.env.XXXXXX") || die "Couldn't write to $LEYLINE_HOME/games."
+  cp "$f" "$tmp"
+  case $1 in
+    -u|--unset)
+      shift; (( $# )) || { rm -f "$tmp"; die "usage: leyline env <id> --unset NAME..."; }
+      for a in "$@"; do $PLUTIL -remove "env.$a" "$tmp" 2>/dev/null || true; done ;;
+    *)
+      if (( $# == 1 )) && [[ $1 != *=* ]]; then
+        rm -f "$tmp"
+        local line; for line in ${(f)"$(game_env_vars "$f")"}; do [[ ${line%%=*} == $1 ]] && { print -r -- "${line#*=}"; return 0 }; done
+        return 1
+      fi
+      for a in "$@"; do
+        [[ $a == *=* ]] || { rm -f "$tmp"; die "Set a variable as NAME=value, not '$a'."; }
+        ( apply_setting "$tmp" "env.${a%%=*}" "${a#*=}" ) || { rm -f "$tmp"; exit 1 }
+      done ;;
+  esac
+  mv -f "$tmp" "$f"
 }
 
 cmd_remove() {
@@ -641,11 +696,120 @@ nth_log() {
   print -r -- "$logs[$n]"
 }
 
+# crash_info <file>: reads a Wine crash report (the "Modules: / Threads:" dump Wine prints when a
+# program crashes) and prints key=value lines: exception, fault, module, process, thread, running,
+# wine, host. Prints nothing when the text holds no crash report.
+crash_info() {
+  /usr/bin/awk '
+    function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
+    function ishex8(s) { return s ~ /^[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]$/ }
+    /[Uu]nhandled .*exception/ && exc == "" { exc = trim($0) }
+    $0 ~ /^0x[0-9a-fA-F]+ [A-Za-z0-9_.-]+\+0x[0-9a-fA-F]+:/ && fault == "" { fault = trim($0); isfault = 1 }
+    /^Modules:/ { sec = "mod"; seen = 1; next }
+    /^Threads:/ { sec = "thr"; seen = 1; next }
+    /^System information:/ { sec = "sys"; next }
+    sec == "mod" && /modules/ { }
+    sec == "thr" {
+      if (ishex8($1) && $0 !~ /^[ \t]/) {                      # a process line
+        name = $0; sub(/^[0-9a-f]+ +/, "", name)
+        cur = name; dbg = 0
+        if (name ~ /^\(D\) /) { dbg = 1; sub(/^\(D\) /, "", name); cur = name }
+        if (dbg) proc = name
+        base = name; sub(/.*[\\\/]/, "", base)
+        if (!dbg && base !~ /^(services|winedevice|plugplay|svchost|winewrapper|explorer|rpcss|conhost)\.(exe|EXE)$/ && !(base in have)) {
+          have[base] = 1; run = run (run == "" ? "" : ", ") base
+        }
+        if (dbg) curdbg = 1; else curdbg = 0
+      } else if ($0 ~ /<==/) {                                  # the crashed thread
+        t = $0; sub(/.*<== */, "", t); thr = trim(t); if (thr == "") thr = "(unnamed)"
+      }
+      next
+    }
+    sec == "sys" {
+      if ($0 ~ /Wine build:/)   { wine = trim($0); sub(/^.*Wine build: */, "", wine) }
+      if ($0 ~ /Host version:/) { hv = trim($0); sub(/^.*Host version: */, "", hv) }
+      if ($0 ~ /Host system:/)  { hs = trim($0); sub(/^.*Host system: */, "", hs) }
+      if ($0 ~ /Platform:/)     { plat = trim($0); sub(/^.*Platform: */, "", plat) }
+    }
+    END {
+      if (!seen && fault == "" && exc == "") exit
+      if (fault != "") {
+        loc = fault; sub(/:.*/, "", loc); sub(/^0x[0-9a-fA-F]+ /, "", loc)   # libcef+0x4ac9afa
+        ins = fault; sub(/^[^:]*: */, "", ins); ins = trim(ins)
+        mod = loc; sub(/\+.*/, "", mod)
+      }
+      print "exception=" exc
+      print "fault=" loc
+      print "instruction=" ins
+      print "module=" mod
+      print "process=" proc
+      print "thread=" thr
+      print "running=" run
+      print "wine=" wine
+      print "host=" hs " " hv
+      print "platform=" plat
+    }
+  ' "$1"
+}
+
+# crash_hint <module> <instruction> <process>: one honest sentence about what this kind of crash means.
+crash_hint() {
+  local mod=${(L)1} ins=${(L)2} proc=${(L)3}
+  if [[ $mod == (libcef|chrome*|browser|libegl|libgles*) && $ins == int3* ]] || [[ $proc == *webview* && $ins == int3* ]]; then
+    print -r -- "Chromium, the web browser built into the game, stopped itself with a failed internal check. It's the game's web view (login, payments or news), not Wine. If the game itself kept running, this crash alone may not end it. Clearing the web view's cache folder, C:\\users\\<name>\\AppData\\Local\\CEF, is a safe first thing to try."
+  elif [[ $mod == (d3dmetal|libd3dshared|libmetalirconverter|libdxccontainer|winemac|opengl32|win32u|gdi32) ]]; then
+    print -r -- "The crash is in the graphics layer (${1%%+*}). Try the other backend for this game: leyline set <id> backend wined3d."
+  elif [[ $mod == (ntdll|kernel32|kernelbase|ucrtbase|msvcrt) ]]; then
+    print -r -- "The crash surfaced in a Windows system library, usually because the program passed it bad data. Look at the lines just before it: leyline errors <id>."
+  elif [[ -n $mod ]]; then
+    print -r -- "The program's own code (${1%%+*}) stopped. Unless other programs crash the same way, it's the program, not Wine."
+  fi
+}
+
+# crash_summary <file> [short]: a readable version of crash_info.
+crash_summary() {
+  local -A c; local k v line
+  while IFS== read -r k v; do [[ -n $k ]] && c[$k]=$v; done < <(crash_info "$1")
+  (( ${#c} )) || return 1
+  local what=${c[exception]:-${c[instruction]:-crash}}
+  if [[ ${2:-} == short ]]; then
+    print -r -- "CRASH in ${c[process]:-a program}: ${c[fault]:-$what}${c[instruction]:+ (${c[instruction]})}${c[thread]:+, thread ${c[thread]}}"
+    return 0
+  fi
+  print -r -- "Crash: ${c[fault]:-unknown location}${c[instruction]:+: ${c[instruction]}}"
+  [[ -z ${c[exception]} ]] || print -r -- "  exception  ${c[exception]}"
+  [[ -z ${c[process]} ]]   || print -r -- "  process    ${c[process]}"
+  [[ -z ${c[thread]} ]]    || print -r -- "  thread     ${c[thread]}"
+  [[ -z ${c[running]} ]]   || print -r -- "  also up    ${c[running]}"
+  [[ -z ${c[wine]} ]]      || print -r -- "  wine       ${c[wine]} (${c[platform]:-?}) on ${c[host]:-?}"
+  local hint; hint=$(crash_hint "${c[module]:-}" "${c[instruction]:-}" "${c[process]:-}")
+  [[ -z $hint ]] || { print; print -r -- "$hint" | fold -s -w 100 | sed 's/^/  /' }
+  return 0
+}
+
+# strip_dump <file>: the file without the module and thread listings of any crash reports, which
+# run to hundreds of lines and would drown the errors.
+strip_dump() {
+  /usr/bin/awk '/^Modules:/ { skip = 1 } !skip { print } skip && /Host version:/ { skip = 0 }' "$1"
+}
+
+cmd_crash() {
+  local src=${1:-} tmp; tmp=$(mktemp "${TMPDIR:-/tmp}/leyline-crash.XXXXXX") || die "Couldn't make a temporary file."
+  case $src in
+    "")           [[ -t 0 ]] && { rm -f "$tmp"; die "usage: leyline crash <file> | --clipboard | -   (or pipe a crash report in)"; }; cat >"$tmp" ;;
+    -)            cat >"$tmp" ;;
+    --clipboard)  /usr/bin/pbpaste >"$tmp" ;;
+    *)            [[ -f $src ]] || { rm -f "$tmp"; die "No such file: $src"; }; cp "$src" "$tmp" ;;
+  esac
+  crash_summary "$tmp" || { rm -f "$tmp"; print "No crash report found in that text. A Wine crash report has a 'Modules:' and a 'Threads:' list."; return 1; }
+  rm -f "$tmp"
+}
+
 # error_lines <log> [--all]: the errors in a Wine log, each distinct one once with a count. Thread
 # ids and addresses are ignored when comparing, so repeats of one problem add up. The Kerberos and
 # sandbox messages Wine always prints on macOS are hidden unless --all.
 error_lines() {
-  /usr/bin/awk -v all=${2:+1} '
+  { crash_summary "$1" short; strip_dump "$1" | /usr/bin/awk -v all=${2:+1} '
     { l = tolower($0) }
     l !~ /(^|[^a-z])err:|wineserver crashed|unhandled exception|assertion|segmentation|bus error|fatal|crash|abort|failed/ { next }
     !all && l ~ /kerberos_lsaapinitializepackage|sandbox_extension_issue_file/ { next }
@@ -658,7 +822,7 @@ error_lines() {
       n[k]++
     }
     END { for (i = 1; i <= c; i++) { k = order[i]; printf "%s%s\n", first[k], (n[k] > 1 ? sprintf("   (x%d)", n[k]) : "") } }
-  ' "$1"
+  '; }
 }
 
 cmd_errors() {
@@ -960,6 +1124,15 @@ fps_limit, hud, game_mode, msync, server_priority, shader_compiler, microsoft_co
 dll_overrides and winedebug." ;;
     unset)  print -r -- "usage: leyline unset <id> <key>
 Puts a setting back to its default. A game can't go without its name, prefix or exe." ;;
+    env)    print -r -- "usage: leyline env <id> [NAME[=value]...]    leyline env <id> --unset NAME...
+Environment variables for one game, set before it starts and winning over Leyline's own, so any
+workaround can be applied without a code change.
+  leyline env foo                       list them
+  leyline env foo WINEESYNC=1 FOO=bar   set (or change) some
+  leyline env foo FOO                   print one value
+  leyline env foo --unset FOO           remove one
+Also: leyline set foo env.FOO bar, and leyline add ... --env FOO=bar. They reach 'run', 'wine', 'exec' and
+'shell'. WINEPREFIX is the bottle and can't be set here." ;;
     edit)   print -r -- "usage: leyline edit <id>
 Opens the settings file in \$VISUAL or \$EDITOR. It's checked before it replaces the original." ;;
     run)    print -r -- "usage: leyline run <id> [--wait | --detach] [-- <program arguments>]
@@ -988,6 +1161,12 @@ always prints on macOS are hidden unless --all. --log 2 reads the second newest 
     report) print -r -- "usage: leyline report <id> [--copy]
 A bug report to paste into an issue: versions, the game's settings and its errors. Your home folder and
 user name are replaced. --copy puts it on the clipboard." ;;
+    crash)  print -r -- "usage: leyline crash <file> | --clipboard | -
+Explains a Wine crash report, the long text with 'Modules:' and 'Threads:' lists that Wine (and CrossOver)
+print when a program crashes: which program crashed, where, which thread, what else was running, and a
+plain-words hint. Works on a file, on text you pipe in, or on what's on your clipboard.
+  pbpaste | leyline crash        leyline crash --clipboard
+Crash reports in a game's own log are summarised in one line by 'leyline errors'." ;;
     wine)   print -r -- "usage: leyline wine <id> <args...>
 Runs the runtime's wine in the game's bottle, from the game's folder.
   leyline wine foo winecfg      leyline wine foo regedit      leyline wine foo cmd" ;;
@@ -1026,6 +1205,7 @@ case $cmd in
   get)     (( $# == 2 )) || die "usage: leyline get <id> <key>"; cmd_get "$@" ;;
   set)     (( $# == 3 )) || die "usage: leyline set <id> <key> <value>"; cmd_set "$@" ;;
   unset)   (( $# == 2 )) || die "usage: leyline unset <id> <key>"; cmd_unset "$@" ;;
+  env)     (( $# >= 1 )) || die "usage: leyline env <id> [NAME[=value]...]"; cmd_env "$@" ;;
   edit)    (( $# == 1 )) || die "usage: leyline edit <id>"; cmd_edit "$1" ;;
   run)     (( $# >= 1 )) || die "usage: leyline run <id> [--wait] [-- args]"; cmd_run "$@" ;;
   status)  (( $# <= 2 )) || die "usage: leyline status [<id> [--long|--json]]"; cmd_status "$@" ;;
@@ -1033,6 +1213,7 @@ case $cmd in
   wait)    (( $# >= 2 )) || die "usage: leyline wait <id> <active|stopped> [--timeout seconds]"; cmd_wait "$@" ;;
   stop)    (( $# >= 1 )) || die "usage: leyline stop <id> [--force|--bottle] [--wait|--detach]"; cmd_stop "$@" ;;
   logs)    (( $# >= 1 && $# <= 2 )) || die "usage: leyline logs <id> [--follow|--cat]"; cmd_logs "$1" "${2:-}" ;;
+  crash)   (( $# <= 1 )) || die "usage: leyline crash <file> | --clipboard | -"; cmd_crash "${1:-}" ;;
   errors)  (( $# >= 1 )) || die "usage: leyline errors <id> [--all] [--log N]"; cmd_errors "$@" ;;
   report)  (( $# >= 1 && $# <= 2 )) || die "usage: leyline report <id> [--copy]"; cmd_report "$@" ;;
   version|--version) print "leyline $VERSION" ;;

@@ -1,0 +1,38 @@
+0x006fffec5c9afa libcef+0x4ac9afa: int3 
+Modules:
+Module  Address                                 Debug info      Name (726 modules, 2 for wow64 not listed)
+PE-Wine         7bed0000-        7bfe3000       Deferred        opengl32
+PE             140000000-       14005b000       Deferred        webview_support_browser
+Mach-O         20ae20000-       20ae3a000       Deferred        libd3dshared.dylib
+Mach-O         20d061000-       20d58e000       Deferred        d3dmetal
+PE          6fffe7b00000-    6ffff2d45000       --none--        libcef
+PE-Wine     6ffffff40000-    6ffffffee000       --none--        ntdll
+Mach-O^     7ff82b261000-    7ff82b261400       Deferred        crashreportersupport
+^ denotes modules for which image file couldn't be found
+Threads:
+process  tid      prio    name (all IDs are in hex)
+00000030 services.exe
+	00000034    0     
+	00000038    0     wine_rpcrt4_server
+000000e0 explorer.exe
+	000000e4    0     
+00000130 BloodStrike.exe
+	00000134    0     
+	00000148    1     
+	000003b8   15     audio_client_timer
+000001d0 UniCrashReporter.exe
+	000001d4    0     
+00000344 CCVideoPlayerApp64.exe
+	00000348    0     
+000003e4 (D) C:\Program Files (x86)\bloodstrike\Engine\Binaries\Win64\webviewsupport.cef904430\webview_support_browser.EXE
+	000003e8    0     
+	00000448    0 <== CrBrowserMain
+	0000044c    0     ThreadPoolServiceThread
+000004c0 conhost.exe
+	000004c4    0     
+System information:
+    Wine build: wine-11.0-8726-g2e2f5fca349
+    Platform: x86_64 (guest: i386)
+    Version: Windows 10
+    Host system: Darwin
+    Host version: 27.0.0

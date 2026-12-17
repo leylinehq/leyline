@@ -59,6 +59,7 @@ leyline add Foo.exe --set fps_limit=120 --rating playable --run
 | `--rating <name>` | `flawless`, `playable`, `tweaks`, `broken` or `untested`. |
 | `--steam-appid <n>` | Used for artwork. |
 | `--set <key=value>` | Any [setting](GAME-CONFIG.md). Repeat it. |
+| `--env <NAME=value>` | An environment variable for the game. Repeat it. |
 | `--replace` | Overwrite a game that already has this id. |
 | `--run` | Start it once it's added. |
 
@@ -71,7 +72,22 @@ Games you add show up in the app the next time you switch to it.
 | `set <id> <key> <value>` | Changes a setting, checking the value. Option names work without the `options.` prefix: `leyline set foo fps_limit 144`. |
 | `unset <id> <key>` | Puts a setting back to its default. |
 | `edit <id>` | Opens the settings file in `$VISUAL` or `$EDITOR`. It's checked before it replaces the original. |
+| `env <id> [NAME[=value]…]` | The game's [environment variables](#environment-variables). |
 | `remove <id> [--yes]` | Removes the game from the library. Its files and bottle stay. |
+
+### Environment variables
+
+Each game can carry its own environment variables, set before it starts. They win over the ones Leyline sets itself, so a workaround never needs a code change.
+
+```bash
+leyline env foo                         # list them
+leyline env foo WINEESYNC=1 DXVK_HUD=1  # set some
+leyline env foo DXVK_HUD                # print one
+leyline env foo --unset DXVK_HUD        # remove one
+leyline add Foo.exe --env WINE_D3D11=on # or when adding
+```
+
+`leyline set foo env.NAME value` and `leyline get foo env.NAME` work too. They apply to `run`, `wine`, `exec` and `shell`. Names are letters, digits and `_`. `WINEPREFIX` can't be set here: it's the game's bottle, which `leyline set <id> prefix` changes.
 
 ## Run
 
@@ -156,6 +172,21 @@ leyline errors <id> [--all] [--log N]
 ```
 
 Pulls the errors out of a game's launch log: Wine `err:` lines, `wineserver crashed`, unhandled exceptions, assertions and failures. Each distinct error shows once with a count, so a message repeated a thousand times is one line. The Kerberos and sandbox messages Wine always prints on macOS are hidden; `--all` brings them back. `--log 2` reads the second newest log. If macOS wrote a crash report for Wine after the log started, its path is listed.
+
+### `crash`
+
+```
+leyline crash <file> | --clipboard | -
+```
+
+Explains a Wine crash report: the long text with `Modules:` and `Threads:` lists that Wine and CrossOver print when a program crashes. It says which program crashed, where, in which thread, what else was running, and what that kind of crash usually means.
+
+```bash
+leyline crash --clipboard          # copy the report, then run this
+pbpaste | leyline crash
+```
+
+In a game's own log, `errors` folds a crash report into one `CRASH in <program>: <module>+<offset>` line instead of hundreds of lines of module and thread lists.
 
 ### `report`
 

@@ -11,6 +11,7 @@ _leyline() {
     'set:change a setting'
     'unset:put a setting back to its default'
     'edit:edit a game'"'"'s settings file'
+    'env:a game'"'"'s environment variables'
     'run:launch a game'
     'status:starting, active, ending or stopped'
     'watch:follow a games state'
@@ -19,6 +20,7 @@ _leyline() {
     'logs:the newest log'
     'errors:the errors in the newest log'
     'report:a bug report to paste into an issue'
+    'crash:explain a pasted Wine crash report'
     'version:print the version'
     'wine:run wine in a game'"'"'s bottle'
     'exec:run a command in a game'"'"'s bottle'
@@ -36,11 +38,12 @@ _leyline() {
       elif [[ $words[CURRENT-1] == --rating ]]; then _values rating flawless playable tweaks broken untested
       elif [[ $words[CURRENT-1] == --prefix || $words[CURRENT-1] == --workdir ]]; then _files -/
       elif [[ $words[CURRENT] == -* ]]; then
-        _values option --name --id --prefix --workdir --processes --backend --rating --steam-appid --set --replace --run --help
+        _values option --name --id --prefix --workdir --processes --backend --rating --steam-appid --set --env --replace --run --help
       else _files; fi ;;
     bottle) (( CURRENT == 3 )) && _values 'bottle command' new list ;;
     config)
       if (( CURRENT == 3 )); then _values setting runtime gptk; else _files -/; fi ;;
+    crash) if [[ $words[CURRENT] == -* ]]; then _values option --clipboard; else _files; fi ;;
     help) (( CURRENT == 3 )) && _describe -t commands 'leyline command' cmds ;;
     list|version) ;;
     *)
@@ -56,11 +59,13 @@ _leyline() {
           logs) _values option --follow --cat ;;
           errors) _values option --all --log ;;
           report) _values option --copy ;;
+          crash) _values option --clipboard ;;
           remove|rm) _values option --yes ;;
           open) _values place game bottle logs ;;
           set|get|unset)
             _values setting name prefix exe workdir processes backend rating steam_appid \
               fps_limit hud game_mode msync server_priority shader_compiler microsoft_compiler_dll dll_overrides winedebug ;;
+          env) _values option --unset ;;
           wine|exec) _normal ;;
         esac
       fi ;;

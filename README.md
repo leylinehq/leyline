@@ -70,7 +70,7 @@ Leyline is an **early preview**. We built it to run one game properly first: Blo
 
 ## Install
 
-1. Download `Leyline-0.2.0.zip` from the [latest release](https://github.com/leylinehq/leyline/releases/latest) and unzip it.
+1. Download `Leyline-0.2.1.zip` from the [latest release](https://github.com/leylinehq/leyline/releases/latest) and unzip it.
 2. Move **Leyline.app** to Applications and open it. [First launch](docs/INSTALL.md#first-launch) explains the macOS prompt.
 3. In Settings, choose your Wine runtime and your Game Porting Toolkit folder.
 

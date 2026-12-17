@@ -49,6 +49,7 @@ Everything Leyline knows is plain JSON in `~/Library/Application Support/Leyline
 | `backend` | `d3dmetal` (default) or `wined3d`. |
 | `rating` | `flawless`, `playable`, `tweaks`, `broken` or `untested`. |
 | `steam_appid` | Optional. Used only to fetch artwork. |
+| `env` | Optional. Environment variables for this game, as an object of strings: `{"WINEESYNC": "1"}`. They're set before the game starts and win over Leyline's own. `WINEPREFIX` is ignored. |
 | `last_played` | Written by the app, ISO 8601. |
 
 ### `options`

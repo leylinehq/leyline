@@ -102,7 +102,7 @@ $CLI wait spaced active --timeout 2 >/dev/null 2>&1; check "wait active on a sto
 $CLI wait spaced stopped --timeout 2; check "wait stopped returns at once when it's stopped" 0 $?
 # --- help --------------------------------------------------------------------------------------
 helptext=$($CLI help)
-for c in list add remove show get set unset edit run status watch wait stop logs errors report wine exec shell open bottle config version help; do
+for c in list add remove show get set unset edit env run status watch wait stop logs errors report crash wine exec shell open bottle config version help; do
   [[ $helptext == *$'\n'"  ${c} "* ]]; check "help lists $c" 0 $?
   $CLI help $c >/dev/null 2>&1;    check "help $c has details" 0 $?
 done
@@ -110,6 +110,41 @@ $CLI help nosuch >/dev/null 2>&1; check "help of an unknown command exits 1" 1 $
 check "run --help is the same as help run" "$($CLI help run)" "$($CLI run --help)"
 check "version prints the version" "leyline $(sed -n 's/^VERSION=//p' $CLI)" "$($CLI version)"
 check "the CLI and the app agree on the version" "$(sed -n 's/^VERSION=//p' $CLI)" "$(sed -n 's/^VERSION=//p' ${CLI:h:h}/build-app.sh)"
+
+# --- crash reports -------------------------------------------------------------------------------
+FX=${0:A:h}/fixtures/wine-crash-cef.txt
+out=$($CLI crash $FX)
+check "crash names the faulting module and instruction" 1 "$(print -r -- "$out" | grep -c 'Crash: libcef+0x4ac9afa: int3')"
+check "crash names the crashed thread" 1 "$(print -r -- "$out" | grep -c 'CrBrowserMain')"
+check "crash lists what else was up, without Wine's own services" "BloodStrike.exe, UniCrashReporter.exe, CCVideoPlayerApp64.exe" "$(print -r -- "$out" | sed -n 's/^  also up    //p')"
+[[ $out == *"web view"* ]]; check "crash gives a hint for a browser crash" 0 $?
+cat $FX > $T/logs/spaced-20261214-010101.log
+print -r -- '0124:err:sync:Wait timed out in thread 0124' >> $T/logs/spaced-20261214-010101.log
+out=$($CLI errors spaced)
+check "errors shows a crash as one line" 1 "$(print -r -- "$out" | grep -c '^CRASH in .*webview_support_browser.EXE: libcef+0x4ac9afa (int3), thread CrBrowserMain')"
+check "errors drops the module and thread listings" 0 "$(print -r -- "$out" | grep -c 'crashreportersupport\|UniCrashReporter')"
+check "errors still shows the ordinary errors" 1 "$(print -r -- "$out" | grep -c 'Wait timed out')"
+print -r -- "just words" | $CLI crash >/dev/null; check "crash with no crash report in the text exits 1" 1 $?
+$CLI crash $T/nosuchfile >/dev/null 2>&1; check "crash with a missing file exits 1" 1 $?
+
+# --- environment variables -----------------------------------------------------------------------
+$CLI env zz-game FOO=bar "SPACED=a b" 'TRICKY=x&y<z "q" it'"'"'s' EMPTY=; check "env sets variables" 0 $?
+check "env lists them" $'EMPTY=\nFOO=bar\nSPACED=a b\nTRICKY=x&y<z "q" it\'s' "$($CLI env zz-game | sort)"
+check "env prints one value" "bar" "$($CLI env zz-game FOO)"
+check "get reads env.NAME" "bar" "$($CLI get zz-game env.FOO)"
+check "exec sees the variable" "bar" "$($CLI exec zz-game sh -c 'echo $FOO')"
+check "exec keeps spaces" "a b" "$($CLI exec zz-game sh -c 'echo $SPACED')"
+check "exec keeps odd characters" 'x&y<z "q" it'"'"'s' "$($CLI exec zz-game sh -c 'echo "$TRICKY"')"
+check "wine sees the variable" "wine:$B:$B/drive_c/Program Files (x86)/Zz Game:x" "$($CLI wine zz-game x)"
+$CLI set zz-game env.WINEDEBUG err-all; check "a game's variable wins over Leyline's" "err-all" "$($CLI exec zz-game sh -c 'echo $WINEDEBUG')"
+$CLI set zz-game env.WINEPREFIX /tmp/x >/dev/null 2>&1; check "WINEPREFIX can't be set" 1 $?
+$CLI env zz-game 1BAD=x >/dev/null 2>&1; check "a bad variable name is refused" 1 $?
+$CLI env zz-game NOEQUALS=a NOVALUE b >/dev/null 2>&1; check "NAME without = is refused when setting several" 1 $?
+$CLI env zz-game --unset FOO; check "env --unset removes one" "" "$($CLI env zz-game FOO)"
+$CLI unset zz-game env.EMPTY; check "unset env.NAME removes one" 0 "$($CLI env zz-game | grep -c '^EMPTY=')"
+$CLI add "$B/drive_c/Program Files (x86)/Zz Game/Zz.exe" --id withenv --env DXVK_HUD=1 --env WINE_D3D11=on >/dev/null; check "add --env sets variables" $'DXVK_HUD=1\nWINE_D3D11=on' "$($CLI env withenv | sort)"
+$CLI add "$B/drive_c/Program Files (x86)/Zz Game/Zz.exe" --id badenv --env NOVALUE >/dev/null 2>&1; check "add --env needs NAME=value" 1 $?
+check "no stray files are left in games/ after env edits" "" "$(ls -A $T/games | grep '^\.')"
 
 # --- errors, report ---------------------------------------------------------------------------
 print -r -- '00d0:err:kerberos:kerberos_LsaApInitializePackage no Kerberos support, expect problems
