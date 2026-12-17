@@ -102,12 +102,12 @@ check "and its marker is cleared" 1 "$([[ -e $T/state/spaced ]]; print $?)"
 $CLI wait spaced active --timeout 2 >/dev/null 2>&1; check "wait active on a stopped game fails" 1 $?
 $CLI wait spaced stopped --timeout 2; check "wait stopped returns at once when it's stopped" 0 $?
 # --- graphics layers, Windows settings, drives, installers -------------------------------------
-check "config components says when nothing is found" $'gptk  not found\ndxmt  not found\ndxvk  not found' "$($CLI config components)"
+check "config components says when nothing is found" $'gptk       not found\ndxmt       not found\ndxvk       not found\ngstreamer  not found' "$($CLI config components)"
 $CLI set zz-game backend dxvk; check "set accepts dxvk" dxvk "$($CLI get zz-game backend)"
 $CLI run zz-game >/dev/null 2>&1; check "run refuses a graphics layer that isn't there" 1 $?
 DV=$T/dxvk; mkdir -p $DV/x86_64-windows; touch $DV/x86_64-windows/d3d11.dll
 $CLI config dxvk $T >/dev/null 2>&1; check "config refuses a folder that isn't DXVK" 1 $?
-$CLI config dxvk $DV; check "config components shows a configured layer" "dxvk  ${DV:a}" "$($CLI config components | grep '^dxvk')"
+$CLI config dxvk $DV; check "config components shows a configured layer" "dxvk       ${DV:a}" "$($CLI config components | grep '^dxvk')"
 check "dxvk is searched before Wine's own DLLs" "${DV:a}" "$($CLI exec zz-game sh -c 'echo $LEYLINE_DLLPATH')"
 DM=$T/dxmt; mkdir -p $DM/x86_64-windows $DM/i386-windows $DM/x86_64-unix $B/drive_c/windows/system32 $B/drive_c/windows/syswow64
 print x64 > $DM/x86_64-windows/winemetal.dll; print x86 > $DM/i386-windows/winemetal.dll; touch $DM/x86_64-unix/winemetal.so
@@ -188,9 +188,114 @@ print -r -- '#!/bin/sh
 echo "wine:$WINEPREFIX:$PWD:$*"' > $RT/bin/wine
 $CLI unset zz-game backend
 
+# --- launch arguments, video, known fixes, Steam, runtimes -------------------------------------
+print -r -- '#!/bin/sh
+case "$1" in regsvr32|*regsvr32.exe) echo "$*" >> "$WINEPREFIX/regsvr.log" ;; esac
+printf "wine:"; for a in "$@"; do printf "%s|" "$a"; done; echo' > $RT/bin/wine
+$CLI set zz-game backend wined3d
+$CLI set zz-game args '-windowed "-name=Big Game"'
+log=$($CLI run zz-game 2>/dev/null); sleep 0.3
+check "run passes the launch arguments, split like a shell" 1 "$(grep -cF 'Zz.exe|-windowed|-name=Big Game|' $log)"
+log=$($CLI run zz-game -- -extra 2>/dev/null); sleep 0.3
+check "...before the ones given to run" 1 "$(grep -cF 'Zz.exe|-windowed|-name=Big Game|-extra|' $log)"
+$CLI set zz-game args $'two\nlines' >/dev/null 2>&1; check "args refuses a line break" 1 $?
+$CLI unset zz-game args
+$CLI add "$B/drive_c/Program Files (x86)/Zz Game/Zz.exe" --id zargs --args "-dx11" --no-fixes >/dev/null; check "add --args sets them" "-dx11" "$($CLI get zargs args)"
+$CLI remove zargs --yes >/dev/null
+
+gpath() { $CLI exec zz-game sh -c 'echo "${LEYLINE_DLLPATH:-}|${GST_PLUGIN_SYSTEM_PATH:-}"' }
+check "with no GStreamer anywhere, no video folder" "|" "$(gpath)"
+GS=$T/cxgst; mkdir -p $GS/lib/wine/x86_64-unix $GS/lib/wine/x86_64-windows $GS/lib/wine/i386-windows $GS/lib64/gstreamer-1.0
+touch $GS/lib/wine/x86_64-unix/winegstreamer.so; print g64 > $GS/lib/wine/x86_64-windows/winegstreamer.dll; print g32 > $GS/lib/wine/i386-windows/winegstreamer.dll
+$CLI config gstreamer $T >/dev/null 2>&1; check "config refuses a folder that isn't a GStreamer build" 1 $?
+$CLI config gstreamer $GS
+check "video searches Leyline's GStreamer folder, with plugins from the same place" "$T/components/gstreamer/lib/wine|$T/components/gstreamer/lib64/gstreamer-1.0" "$(gpath)"
+check "...whose libraries are the build's" "${GS:a}/lib64" "$(readlink $T/components/gstreamer/lib64)"
+check "...beside this runtime's ntdll.so" "${RT:a}/lib/wine/x86_64-unix/ntdll.so" "$(readlink $T/components/gstreamer/lib/wine/x86_64-unix/ntdll.so)"
+check "video gives the bottle a winegstreamer.dll" g64 "$(<$B/drive_c/windows/system32/winegstreamer.dll)"
+check "...and a 32-bit one" g32 "$(<$B/drive_c/windows/syswow64/winegstreamer.dll)"
+$CLI run zz-game >/dev/null 2>&1; sleep 0.3; $CLI run zz-game >/dev/null 2>&1; sleep 0.3
+check "run registers winegstreamer once, 64- and 32-bit" 2 "$(wc -l < $B/regsvr.log | tr -d ' ')"
+$CLI set zz-game backend dxvk
+check "video comes after the graphics layer" "${DV:a}:$T/components/gstreamer/lib/wine" "$($CLI exec zz-game sh -c 'echo $LEYLINE_DLLPATH')"
+$CLI set zz-game backend wined3d
+$CLI set zz-game video off; check "video off leaves GStreamer out" "|" "$(gpath)"
+$CLI unset zz-game video
+mkdir -p $RT/lib/wine/x86_64-unix; touch $RT/lib/wine/x86_64-unix/winegstreamer.so
+check "a runtime with its own GStreamer doesn't need the folder" "|" "$(gpath)"
+rm $RT/lib/wine/x86_64-unix/winegstreamer.so; $CLI config gstreamer --unset
+
+export LEYLINE_FIXES=$T/myfixes.json
+print -r -- '{"fixes":[{"name":"Zz Fixed","exe":"zz game\\zz.exe","set":{"backend":"dxvk","fps_limit":"120","hud":true},"env":{"ZZ_FIX":"1"},"install":"vcrun"},
+{"name":"By App","steam_appid":4242,"set":{"rating":"playable"}}]}' > $T/myfixes.json
+check "fixes lists yours" 1 "$($CLI fixes | grep -c '^Zz Fixed .*yours$')"
+check "...and Leyline's" 1 "$($CLI fixes | grep -c '^Blood Strike .*Leyline$')"
+out=$($CLI add "$B/drive_c/Program Files (x86)/Zz Game/Zz.exe" --id zf 2>&1)
+check "add applies a fix matched by the end of the program's path" dxvk "$($CLI get zf backend)"
+check "...its options" "120 true" "$($CLI get zf fps_limit) $($CLI get zf hud)"
+check "...its variables" 1 "$($CLI env zf ZZ_FIX)"
+check "...and says what to install" 1 "$(print -r -- "$out" | grep -c 'It also needs: leyline install zf vcrun')"
+$CLI add "$B/drive_c/Program Files (x86)/Zz Game/Zz.exe" --id zf2 --backend wined3d >/dev/null 2>&1
+check "add's own options win over a fix" wined3d "$($CLI get zf2 backend)"
+$CLI add "$B/drive_c/Program Files (x86)/Zz Game/Zz.exe" --id zf3 --no-fixes >/dev/null 2>&1
+$CLI get zf3 fps_limit >/dev/null 2>&1; check "add --no-fixes skips them" 1 $?
+$CLI add $loose/Tool.exe --prefix "$B" --id zf4 --steam-appid 4242 >/dev/null 2>&1
+check "a fix can match by Steam app id" playable "$($CLI get zf4 rating)"
+$CLI set zf fps_limit 60; check "fixes <id> shows what differs" 1 "$($CLI fixes zf | grep -c 'fps_limit .*(now: 60)')"
+$CLI fixes zf apply >/dev/null; check "fixes <id> apply sets it again" 120 "$($CLI get zf fps_limit)"
+$CLI fixes zf3 apply >/dev/null; check "...also for a game added without them" dxvk "$($CLI get zf3 backend)"
+$CLI fixes zz-game >/dev/null; check "fixes for a game with none... (zz-game is Zz.exe too)" 0 $?
+$CLI fixes spaced >/dev/null 2>&1; check "fixes for a game with none exits 1" 1 $?
+for g in zf zf2 zf3 zf4; do $CLI remove $g --yes >/dev/null; done
+unset LEYLINE_FIXES
+
+SB=$T/steambottle; SD="$SB/drive_c/Program Files (x86)/Steam"
+mkdir -p "$SD/steamapps/common/Portal/bin" "$SB/drive_c/Lib2/steamapps/common/Other/Win64"; touch $SB/system.reg "$SD/steam.exe"
+printf '"AppState"\n{\n\t"appid"\t\t"400"\n\t"name"\t\t"Portal"\n\t"installdir"\t\t"Portal"\n}\n' > "$SD/steamapps/appmanifest_400.acf"
+printf '"AppState"\n{\n\t"appid"\t\t"228980"\n\t"name"\t\t"Steamworks Common Redistributables"\n}\n' > "$SD/steamapps/appmanifest_228980.acf"
+printf '"AppState"\n{\n\t"appid"\t\t"9"\n\t"name"\t\t"Other"\n\t"installdir"\t\t"Other"\n}\n' > "$SB/drive_c/Lib2/steamapps/appmanifest_9.acf"
+printf '"libraryfolders"\n{\n\t"1"\n\t{\n\t\t"path"\t\t"C:\\\\Lib2"\n\t}\n}\n' > "$SD/steamapps/libraryfolders.vdf"
+mkdir -p $SB/dosdevices; ln -s ../drive_c $SB/dosdevices/c:
+touch "$SD/steamapps/common/Portal/hl2.exe" "$SD/steamapps/common/Portal/unins000.exe" "$SD/steamapps/common/Portal/bin/crashhandler.exe"
+touch "$SB/drive_c/Lib2/steamapps/common/Other/Win64/Other-Shipping.exe" "$SB/drive_c/Lib2/steamapps/common/Other/Launcher.exe"
+$CLI steam setup $SB --id st >/dev/null; check "steam setup adds the bottle's Steam" 'C:\Program Files (x86)\Steam\steam.exe' "$($CLI get st exe)"
+$CLI steam setup $SB --id st >/dev/null 2>&1; check "steam setup refuses an id that's taken" 1 $?
+check "steam games lists every library, without the redistributables" $'400        Portal\n9          Other' "$($CLI steam games st)"
+$CLI steam add st 400 >/dev/null
+check "steam add starts the game through Steam" "C:\\Program Files (x86)\\Steam\\steam.exe|-silent -applaunch 400" "$($CLI get portal exe)|$($CLI get portal args)"
+check "...watches the game's own program, not its helpers" hl2.exe "$($CLI get portal processes)"
+check "...with its app id and folder" "400|$SD/steamapps/common/Portal" "$($CLI get portal steam_appid)|$($CLI get portal workdir)"
+$CLI steam add st 9 --id other >/dev/null; check "steam add finds a game in another library" "Launcher.exe, Other-Shipping.exe" "$($CLI get other processes)"
+$CLI steam add st 5 >/dev/null 2>&1; check "steam add refuses a game that isn't installed" 1 $?
+$CLI steam games zz-game >/dev/null 2>&1; check "steam games in a bottle without Steam fails" 1 $?
+$CLI steam open st 400 >/dev/null; sleep 0.5
+check "steam open hands Steam a link" 1 "$(grep -cF 'steam.exe|steam://rungameid/400|' $T/logs/st-steam-open.log)"
+$CLI steam open st nonsense >/dev/null 2>&1; check "steam open refuses what isn't a link or an app id" 1 $?
+for g in st portal other; do $CLI remove $g --yes >/dev/null; done
+
+PK=$T/pkg; mkdir -p $PK/leyline-runtime-9.9-x86_64/bin
+print -r -- '#!/bin/sh
+echo wine-9.9' > $PK/leyline-runtime-9.9-x86_64/bin/wine; chmod +x $PK/leyline-runtime-9.9-x86_64/bin/wine
+tar -C $PK -cJf $PK/leyline-runtime-x86_64.tar.xz leyline-runtime-9.9-x86_64
+( cd $PK && shasum -a 256 leyline-runtime-x86_64.tar.xz > leyline-runtime-x86_64.tar.xz.sha256 )
+$CLI runtime install $PK/leyline-runtime-x86_64.tar.xz --sha256 00 >/dev/null 2>&1; check "runtime install refuses a wrong checksum" 1 $?
+$CLI runtime install $PK/leyline-runtime-x86_64.tar.xz >/dev/null
+check "runtime install unpacks it and switches to it" "$T/Runtimes/leyline-runtime-9.9-x86_64" "$($CLI config runtime)"
+check "runtime shows its version" "version   wine-9.9" "$($CLI runtime | grep '^version')"
+check "runtime list marks the one in use" "* leyline-runtime-9.9-x86_64" "$($CLI runtime list)"
+$CLI runtime remove leyline-runtime-9.9-x86_64 >/dev/null 2>&1; check "runtime remove refuses the one in use" 1 $?
+$CLI runtime use $RT >/dev/null; check "runtime use switches back" "${RT:a}" "$($CLI config runtime)"
+$CLI runtime remove leyline-runtime-9.9-x86_64 >/dev/null; [[ -e $T/Runtimes/leyline-runtime-9.9-x86_64 ]]; check "runtime remove deletes it" 1 $?
+$CLI runtime install $T/games/spaced.json >/dev/null 2>&1; check "runtime install refuses what isn't a package" 1 $?
+$CLI runtime install http://example.invalid/x.tar.xz >/dev/null 2>&1; check "runtime install wants https" 1 $?
+
+print -r -- '#!/bin/sh
+echo "wine:$WINEPREFIX:$PWD:$*"' > $RT/bin/wine
+$CLI unset zz-game backend
+
 # --- help --------------------------------------------------------------------------------------
 helptext=$($CLI help)
-for c in list add remove show get set unset edit env install drive run status watch wait stop logs errors report crash wine exec shell open bottle config version help; do
+for c in list add remove show get set unset edit env install drive fixes steam runtime run status watch wait stop logs errors report crash wine exec shell open bottle config version help; do
   [[ $helptext == *$'\n'"  ${c} "* ]]; check "help lists $c" 0 $?
   $CLI help $c >/dev/null 2>&1;    check "help $c has details" 0 $?
 done

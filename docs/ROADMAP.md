@@ -10,6 +10,7 @@ What we plan to do, in the order we expect to do it. There are no dates. We ship
 - [x] One game rated Playable on D3DMetal
 - [x] DXMT and DXVK beside D3DMetal and wined3d
 - [x] One-click installers, Windows and Mac key settings, drive letters
+- [x] Video playback (GStreamer), launch arguments, known fixes, Steam, packaged runtimes
 - [ ] A published, reproducible Wine runtime you can download
 - [ ] Create a bottle from inside the app
 

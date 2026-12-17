@@ -1,0 +1,19 @@
+{
+  "about": "Known settings for games that need them. Leyline applies a game's entry when it's added (leyline add), or on request (leyline fixes <id> apply). A game matches by its program (the end of its Windows path, like bloodstrike\\launcher.exe) or its Steam app id. Each setting is anything 'leyline set' takes; env holds environment variables; install names 'leyline install' components to suggest. Add your own in ~/Library/Application Support/Leyline/fixes.json, in the same shape; yours win. Send ones that work with 'leyline report'.",
+  "fixes": [
+    {
+      "name": "Blood Strike",
+      "exe": "bloodstrike\\launcher.exe, BloodStrike.exe",
+      "steam_appid": 3199170,
+      "set": {
+        "backend": "d3dmetal",
+        "processes": "BloodStrike.exe, bloodstrike\\launcher.exe",
+        "rating": "flawless"
+      },
+      "env": {},
+      "install": "",
+      "notes": "Runs on D3DMetal with Leyline's own shader compiler. The launcher starts BloodStrike.exe, so both count as the game running.",
+      "tested": "Leyline 0.2.1, Apple M4"
+    }
+  ]
+}

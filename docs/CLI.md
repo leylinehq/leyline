@@ -26,6 +26,7 @@ ln -s ~/Applications/Leyline.app/Contents/Resources/leyline ~/.local/bin/leyline
 leyline config runtime ~/path/to/leyline-runtime     # the folder with bin/wine
 leyline config gptk ~/path/to/game-porting-toolkit   # optional, for D3DMetal
 leyline config components                            # where each graphics layer comes from
+leyline runtime                                      # the runtime in use: version, libraries, video
 leyline bottle new                                   # a Windows C: drive, at ~/Library/Application Support/Leyline/Bottles/default
 ```
 
@@ -34,6 +35,11 @@ leyline bottle new                                   # a Windows C: drive, at ~/
 | `config` | Prints the settings. `config <key>` prints one; `config <key> <folder>` sets it; `config <key> --unset` clears it. Keys are `runtime`, `gptk`, `dxmt` and `dxvk`, each checked before it's saved. A graphics folder that isn't set is taken from CrossOver when it's installed. `config components` shows where each one comes from. |
 | `bottle new [name\|path]` | Creates a bottle. A bare name goes in Leyline's `Bottles` folder; a path is used as it is. |
 | `bottle list` | The bottles Leyline knows about: the ones in its `Bottles` folder and the ones your games use. |
+| `runtime` | The runtime in use: its Wine version, where its libraries come from, and whether videos play. |
+| `runtime install [file or URL]` | Installs a packaged runtime into Leyline's `Runtimes` folder and switches to it. It's checked against `--sha256 <hex>` or a `.sha256` file beside it. With no file it downloads Leyline's from the GitHub releases. |
+| `runtime list`, `use <name>`, `remove <name>` | The installed runtimes, and switching between them. |
+
+To build a runtime package yourself: `launcher/package-runtime.sh <runtime> <libraries> <output>`. It copies Wine and the libraries it loads (MoltenVK, FreeType, GnuTLS, SDL2, libffi) into one folder and points Wine at its own copies. It also takes the build machine's home folder out of the files, checks the result runs from another place, and writes `leyline-runtime-x86_64.tar.xz` with its `.sha256`. It refuses libraries taken from CrossOver unless given `--local-test`, which marks the result as not for publishing.
 
 ## Add and manage games
 
@@ -58,7 +64,9 @@ leyline add Foo.exe --set fps_limit=120 --rating playable --run
 | `--processes <list>` | Comma-separated program names that show it's running. |
 | `--backend <name>` | `d3dmetal` (default), `dxmt`, `dxvk` or `wined3d`. See [Graphics layers](#graphics-layers). |
 | `--rating <name>` | `flawless`, `playable`, `tweaks`, `broken` or `untested`. |
-| `--steam-appid <n>` | Used for artwork. |
+| `--steam-appid <n>` | Used for artwork and to find known fixes. |
+| `--args <text>` | Launch arguments, split the way a shell would. |
+| `--no-fixes` | Don't apply the known fixes for this program. |
 | `--set <key=value>` | Any [setting](GAME-CONFIG.md). Repeat it. |
 | `--env <NAME=value>` | An environment variable for the game. Repeat it. |
 | `--replace` | Overwrite a game that already has this id. |
@@ -101,6 +109,12 @@ leyline add Foo.exe --env WINE_D3D11=on # or when adding
 | `dxvk` | 9, 10, 11 | Vulkan, through MoltenVK | a DXVK build (`config dxvk`) |
 | `wined3d` | all | OpenGL or Vulkan | Wine itself; nothing extra, slower |
 
+DirectX 12 games run best on `d3dmetal` (feature level 12_1, shader model 6.6). With any other backend, DirectX 12 still works through Wine's own vkd3d over Vulkan, at feature level 11_0 and shader model 6.0. That's enough for some games, not all.
+
+### Video
+
+Wine plays cutscenes and in-game video through GStreamer. Leyline's runtime is built without it, so Leyline uses a GStreamer build of the same Wine: CrossOver's if it's installed, or `leyline config gstreamer <folder>`. As with DXMT, it links that build's `winegstreamer` into a folder of its own, so it joins Leyline's Wine, and registers it in each bottle once. H.264 video and AAC audio play. Windows Media (WMV/WMA) doesn't, as CrossOver's GStreamer has no decoder for it either. Turn it off for one game with `leyline set <id> video off`.
+
 Leyline doesn't ship D3DMetal, DXMT or DXVK. Point it at your own copies, or let it use the ones in an installed CrossOver. For DXMT it keeps a small folder of links in `~/Library/Application Support/Leyline/components/dxmt`, so DXMT joins Leyline's Wine, and puts `winemetal.dll` in the game's bottle.
 
 ### Windows and Mac settings
@@ -115,6 +129,8 @@ Leyline doesn't ship D3DMetal, DXMT or DXVK. Point it at your own copies, or let
 | `retina` | `on` `off` | Full Retina resolution. Applies to the whole bottle. |
 | `dpi` | `72`–`480` | Screen DPI; `96` is Windows' 100%. Applies to the whole bottle. |
 | `virtual_desktop` | `1920x1080` or `off` | Runs the game inside a desktop window of that size. |
+| `video` | `on` `off` | Cutscenes and in-game video through GStreamer (on by default). |
+| `args` | any text | Launch arguments, like `-windowed "-name=Big Game"`. |
 | `msync` | `on` `off` | Keeps thread synchronisation in shared memory (on by default). |
 
 They go into the bottle's registry the next time the game starts, and only when they changed. The per-game ones are kept under the game's own program names, so games sharing a bottle keep their own. Unsetting one removes its value again. Values Leyline never set are left alone. For anything else, `leyline wine <id> regedit` or `leyline wine <id> reg add …`.
@@ -148,6 +164,41 @@ leyline install foo                # what the bottle has
 Any other [winetricks](https://github.com/Winetricks/winetricks) verb works as itself. The game must be stopped. Installers run on winetricks: `leyline install --setup` downloads it into Leyline's folder, or use `brew install winetricks`. DirectX, fonts and some others also need `brew install cabextract`.
 
 When a bottle has Wine Mono or Wine Gecko, Leyline stops turning off `mscoree` or `mshtml` for it, so .NET programs and built-in web pages work.
+
+### Known fixes
+
+```bash
+leyline fixes                      # every game with known settings
+leyline fixes foo                  # what's known for foo, and what's already set
+leyline fixes foo apply
+```
+
+`leyline add` applies a game's known settings by itself (`--no-fixes` skips them), and so does adding a game in the app. A game matches by its Steam app id, or by the end of its program's path, like `bloodstrike\launcher.exe`. Leyline's list (`fixes.json`, shipped with the app) is short so far: it only holds games tested on Leyline. Put your own in `~/Library/Application Support/Leyline/fixes.json`, in the same shape. Yours are read first.
+
+```json
+{"fixes": [{
+  "name": "Some Game",
+  "exe": "somegame\\game.exe, Game-Win64-Shipping.exe",
+  "steam_appid": 12345,
+  "set": {"backend": "dxvk", "windows_version": "win7", "args": "-dx11"},
+  "env": {"WINE_SOMETHING": "1"},
+  "install": "vcrun directx",
+  "notes": "What and why.",
+  "tested": "Leyline 0.3.0, Apple M4"
+}]}
+```
+
+### Steam
+
+```bash
+leyline steam setup                # downloads Valve's installer, installs Steam in Bottles/steam, adds it as 'steam'
+leyline run steam                  # sign in and install games as usual
+leyline steam games steam          # what's installed, with app ids
+leyline steam add steam 400        # put one in the library
+leyline steam open steam steam://rungameid/400
+```
+
+A Steam game starts through Steam (`steam.exe -silent -applaunch <appid>`), so sign-in, updates and DRM work. Leyline watches the game's own programs, found in its install folder, to know it's running, and the app id brings its artwork and known fixes. `steam open` does what CrossOver's Steam URL helper does: it hands a `steam://` link to the bottle's Steam, starting Steam first when it isn't running.
 
 ## Run
 

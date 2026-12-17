@@ -121,10 +121,10 @@ final class Library {
         var merged = (try? Data(contentsOf: url))
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         let mine = try JSONSerialization.jsonObject(with: Self.encoder.encode(g)) as? [String: Any] ?? [:]
-        let gameKeys = ["name", "prefix", "exe", "workdir", "processes", "backend", "rating", "art", "steam_appid", "last_played"]
+        let gameKeys = ["name", "prefix", "exe", "workdir", "processes", "backend", "rating", "art", "steam_appid", "args", "last_played"]
         let optionKeys = ["fps_limit", "hud", "game_mode", "msync", "server_priority", "shader_compiler",
                           "microsoft_compiler_dll", "dll_overrides", "winedebug",
-                          "windows_version", "option_as_alt", "command_as_ctrl", "retina", "virtual_desktop"]
+                          "windows_version", "option_as_alt", "command_as_ctrl", "retina", "virtual_desktop", "video"]
         for k in gameKeys { merged[k] = mine[k] }                      // nil removes a cleared field
         var options = merged["options"] as? [String: Any] ?? [:]
         let myOptions = mine["options"] as? [String: Any] ?? [:]
@@ -136,14 +136,25 @@ final class Library {
         try data.write(to: url, options: .atomic)
     }
 
-    func save(_ game: Game) {
+    @discardableResult
+    func save(_ game: Game) -> String? {
         var g = game
         if g.id.isEmpty { g.id = makeGameID(g.name, existing: takenIDs) }
         do {
             try writeGame(g)
             reload()
+            return g.id
         } catch {
             alert = "Couldn't save \(g.name): \(error.localizedDescription)"
+            return nil
+        }
+    }
+
+    /// A new game gets Leyline's known fixes for its program, as `leyline add` gives them.
+    func applyKnownFixes(_ id: String) {
+        Task {
+            let r = await runCLI(["fixes", id, "apply"])
+            if r.status == 0 { reload() }
         }
     }
 

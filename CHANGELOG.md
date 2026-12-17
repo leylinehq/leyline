@@ -10,11 +10,18 @@ All notable changes to Leyline. This project follows [Semantic Versioning](https
 - **One-click installers.** `leyline install <id> essentials` (or `vcrun`, `directx`, `dotnet48`, `fonts`, `physx`, `xna`, `openal`, `mono`, `gecko`, or any winetricks verb), and an Install button for each in the app's new Components section. Wine Mono and Wine Gecko are checked against the checksums in Wine's source.
 - **Windows and Mac settings per game:** Windows version, Option as Alt, Command as Ctrl, Retina resolution, DPI, vertical sync, full-display fullscreen and a virtual desktop. In the app's new Windows section, or with `leyline set`. They're written into the bottle when the game starts, and removed again when unset.
 - **Drive letters for Mac folders:** `leyline drive <id> add D ~/Games`.
+- **Video playback.** Cutscenes and in-game video play through GStreamer, from a GStreamer build of the same Wine (CrossOver's, or `leyline config gstreamer <folder>`). On by default; a Video playback switch in the app.
+- **Known fixes.** `fixes.json` ships with Leyline and holds settings for games that need them; `leyline add` and the app apply a match by itself. `leyline fixes [<id> [apply]]`, and your own in `fixes.json` in Leyline's folder.
+- **Steam.** `leyline steam setup` installs Steam for Windows in a bottle. `steam games` and `steam add <appid>` put its games in the library, launched through Steam. `steam open` hands Steam a `steam://` link.
+- **Runtimes.** `leyline runtime` shows the runtime in use. `runtime install` installs a packaged one (checksummed), and `runtime use` switches between them. `launcher/package-runtime.sh` makes a package that doesn't depend on where it was built.
+- **Launch arguments** per game: `leyline set <id> args "-windowed"`, `add --args`, and a Launch options field in the app.
+- DirectX 12 runs on every backend: D3DMetal, or Wine's vkd3d on the others.
 
 ### Changed
 
 - A bottle with Wine Mono or Wine Gecko in it keeps .NET and built-in web pages turned on.
 - `leyline get` and `leyline unset` know every option `set` does.
+- A game added from a Windows path is named after its program, not the whole path.
 
 ## [0.2.1]: crash reports and environment variables
 

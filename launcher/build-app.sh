@@ -19,6 +19,7 @@ cp "$BIN" "$OUT/Contents/MacOS/Leyline"
 cp "$HERE/cli/leyline" "$OUT/Contents/Resources/leyline"
 chmod +x "$OUT/Contents/Resources/leyline"
 cp "$HERE/cli/_leyline" "$OUT/Contents/Resources/_leyline"
+cp "$HERE/cli/fixes.json" "$OUT/Contents/Resources/fixes.json"
 cp "$REPO/brand/icon/Leyline.icns" "$OUT/Contents/Resources/Leyline.icns"
 
 cat > "$OUT/Contents/Info.plist" <<PLIST

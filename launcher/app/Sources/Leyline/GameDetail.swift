@@ -277,6 +277,9 @@ struct GameDetailView: View {
                     set: { v in library.update(game.id) { $0.options.retina = v } }))
                     .labelsHidden().toggleStyle(.switch)
             }
+            SettingsRow(title: "Video playback", detail: "Cutscenes and in-game video, through GStreamer.") {
+                Toggle("", isOn: binding(\.options.video)).labelsHidden().toggleStyle(.switch)
+            }
             SettingsRow(title: "Virtual desktop", detail: "Runs the game inside a window of this size. For games that fight with fullscreen.") {
                 Picker("", selection: binding(\.options.virtual_desktop)) {
                     Text("Off").tag(String?.none)
@@ -374,6 +377,11 @@ struct GameDetailView: View {
             SettingsRow(title: "Processes", detail: "How Leyline tells the game is running. The first gets Game Mode.") {
                 TextField("Game.exe", text: Binding(get: { game.processes ?? "" },
                                                     set: { v in library.update(game.id) { $0.processes = v.isEmpty ? nil : v } }))
+                    .textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced)).frame(width: 200)
+            }
+            SettingsRow(title: "Launch options", detail: "Arguments for the program, like -windowed or -dx11.") {
+                TextField("None", text: Binding(get: { game.args ?? "" },
+                                                set: { v in library.update(game.id) { $0.args = v.isEmpty ? nil : v } }))
                     .textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced)).frame(width: 200)
             }
             PathRow(title: "Program", value: game.exe)

@@ -19,6 +19,7 @@ struct GameOptions: Codable, Equatable {
     var command_as_ctrl: String? = nil      // off, left, right, both
     var retina: Bool? = nil                 // whole bottle
     var virtual_desktop: String? = nil      // "1920x1080", or nil / "off"
+    var video: Bool = true                  // cutscenes and in-game video, through GStreamer
 
     init() {}
 
@@ -45,6 +46,7 @@ struct GameOptions: Codable, Equatable {
         command_as_ctrl = try? c.decode(String.self, forKey: .command_as_ctrl)
         retina = c.contains(.retina) ? flag(.retina, false) : nil
         virtual_desktop = (try? c.decode(String.self, forKey: .virtual_desktop)).flatMap { $0 == "off" ? nil : $0 }
+        video = flag(.video, true)
     }
 }
 
@@ -64,11 +66,12 @@ struct Game: Codable, Identifiable, Equatable {
     var rating: Rating = .untested
     var art: String?                    // optional local image to use as the cover
     var steam_appid: Int?               // for store art; found by name, editable
+    var args: String?                   // launch arguments, split the way a shell would
     var last_played: Date?
     var options: GameOptions = GameOptions()
 
     enum CodingKeys: String, CodingKey {
-        case name, prefix, exe, workdir, processes, backend, rating, art, steam_appid, last_played, options
+        case name, prefix, exe, workdir, processes, backend, rating, art, steam_appid, args, last_played, options
     }
 
     init(name: String, prefix: String, exe: String) {
@@ -86,6 +89,7 @@ struct Game: Codable, Identifiable, Equatable {
         rating = (try? c.decodeIfPresent(Rating.self, forKey: .rating)) ?? .untested
         art = try c.decodeIfPresent(String.self, forKey: .art)
         steam_appid = try? c.decodeIfPresent(Int.self, forKey: .steam_appid)
+        args = try? c.decodeIfPresent(String.self, forKey: .args)
         last_played = try? c.decodeIfPresent(Date.self, forKey: .last_played)
         options = (try? c.decodeIfPresent(GameOptions.self, forKey: .options)) ?? GameOptions()
     }

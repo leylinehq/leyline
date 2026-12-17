@@ -48,7 +48,8 @@ Everything Leyline knows is plain JSON in `~/Library/Application Support/Leyline
 | `processes` | Comma-separated program names Leyline looks for to tell the game is running. An entry may include a folder, like `bloodstrike\launcher.exe`, to tell apart generic names. Defaults to `exe`'s file name. The first one gets Game Mode. |
 | `backend` | `d3dmetal` (default), `dxmt`, `dxvk` or `wined3d`. |
 | `rating` | `flawless`, `playable`, `tweaks`, `broken` or `untested`. |
-| `steam_appid` | Optional. Used only to fetch artwork. |
+| `steam_appid` | Optional. Used to fetch artwork and to find known fixes. |
+| `args` | Optional. Launch arguments, split the way a shell would: `-windowed "-name=Big Game"`. |
 | `env` | Optional. Environment variables for this game, as an object of strings: `{"WINEESYNC": "1"}`. They're set before the game starts and win over Leyline's own. `WINEPREFIX` is ignored. |
 | `last_played` | Written by the app, ISO 8601. |
 
@@ -75,5 +76,6 @@ Booleans accept `true`/`false`, `1`/`0`, or `"yes"`/`"on"`. A missing option tak
 | `retina` | none | Full Retina resolution, for the whole bottle. |
 | `dpi` | none | Screen DPI from 72 to 480, for the whole bottle. |
 | `virtual_desktop` | none | `"1920x1080"`: run inside a desktop window of that size. `"off"` or missing: don't. |
+| `video` | `true` | Play cutscenes and in-game video through GStreamer. |
 
 The Windows and Mac settings (`windows_version` to `dpi`) are written into the bottle's registry when the game starts. Leyline remembers what it wrote in `<bottle>/.leyline/registry-<id>`, so a setting you remove is removed from the registry too.

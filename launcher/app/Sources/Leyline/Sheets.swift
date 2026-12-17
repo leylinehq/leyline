@@ -156,7 +156,7 @@ struct AddGameSheet: View {
         var g = Game(name: name.trimmingCharacters(in: .whitespaces), prefix: loc.prefix, exe: loc.windowsPath)
         g.workdir = loc.folder
         g.processes = exeName
-        library.save(g)
+        if let id = library.save(g) { library.applyKnownFixes(id) }
         dismiss()
     }
 }

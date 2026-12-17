@@ -12,6 +12,8 @@ zmodload zsh/datetime
 LEYLINE_HOME=${LEYLINE_HOME:-$HOME/Library/Application Support/Leyline}
 LOG_DIR=${LEYLINE_LOG_DIR:-$HOME/Library/Logs/Leyline}
 PLUTIL=/usr/bin/plutil
+# Leyline's own known fixes ship beside this script; yours (in LEYLINE_HOME) are read first.
+SELF_DIR=${0:A:h}
 VERSION=0.2.1
 STATE_DIR=$LEYLINE_HOME/state
 
@@ -52,11 +54,14 @@ Windows
   install <id> <name>...        one-click installers: essentials, vcrun, directx, dotnet48, fonts, mono ...
                                 (install --list: all of them; install <id>: what the bottle has)
   drive <id> [add|remove ...]   Windows drive letters for Mac folders: list, add D: ~/Games, remove D:
+  fixes [<id> [apply]]          known settings for a game: list them all, show one game's, apply them
+  steam setup|games|add|open    Steam for Windows in a bottle, and its games in the library
 
 Setup
   bottle new [name|path]        create a bottle (a Windows C: drive)
   bottle list                   bottles Leyline knows about
   config [key [value]]          show or set the runtime and graphics folders (config components: what's found)
+  runtime [install|list|use]    the Wine runtime: what it is, install a packaged one, switch between them
 
 Other
   help [<command>]              this list, or the details of one command
@@ -251,6 +256,8 @@ load_game() {
   G_EXE=$(json "$G_FILE" exe "")
   G_WORKDIR=$(json "$G_FILE" workdir "$G_PREFIX/drive_c")
   G_BACKEND=$(json "$G_FILE" backend d3dmetal)
+  # Launch arguments, split the way a shell would: -windowed "-name=Big Game" stays two words.
+  G_ARGS=$(json "$G_FILE" args "")
   [[ -d $G_PREFIX/drive_c ]] || die "The bottle for $G_NAME isn't at $G_PREFIX."
 }
 
@@ -276,8 +283,11 @@ shader_compiler() {  # shader_compiler <apply|check>
 }
 
 # game_env_vars <file>: the game's own environment variables, one NAME=value per line.
-game_env_vars() {
-  $PLUTIL -extract env xml1 -o - -- "$1" 2>/dev/null | /usr/bin/awk '
+game_env_vars() { json_dict "$1" env }
+
+# json_dict <file> <key.path>: a dictionary of plain values, one key=value per line (true/false as 1/0).
+json_dict() {
+  $PLUTIL -extract "$2" xml1 -o - -- "$1" 2>/dev/null | /usr/bin/awk '
     function dec(s) { gsub(/&lt;/, "<", s); gsub(/&gt;/, ">", s); gsub(/&quot;/, "\"", s); gsub(/&apos;/, "\047", s); gsub(/&amp;/, "\\&", s); return s }
     /^[ \t]*<key>/ { k = $0; sub(/^[ \t]*<key>/, "", k); sub(/<\/key>.*$/, "", k); next }
     k != "" && /<string\/>/ { print k "="; k = ""; next }
@@ -303,6 +313,8 @@ component_ok() {  # component_ok <gptk|dxmt|dxvk> <folder>
     gptk) [[ -f $2/external/libd3dshared.dylib && -d $2/wine/x86_64-windows ]] ;;
     dxmt) [[ -f $2/x86_64-windows/winemetal.dll && -f $2/x86_64-unix/winemetal.so ]] ;;
     dxvk) [[ -f $2/x86_64-windows/d3d11.dll ]] ;;
+    gstreamer) [[ -f $2/lib/wine/x86_64-unix/winegstreamer.so && -f $2/lib/wine/x86_64-windows/winegstreamer.dll &&
+                  -d $2/lib64/gstreamer-1.0 ]] ;;
     *) return 1 ;;
   esac
 }
@@ -316,6 +328,7 @@ component() {
     for cx in $CX_SUPPORT; do
       case $name in
         gptk) p=$cx/lib64/apple_gptk ;;
+        gstreamer) p=$cx ;;
         *)    p=$cx/lib/$name ;;
       esac
       component_ok "$name" "$p" && break
@@ -347,6 +360,49 @@ dxmt_bottle() {
     cp "$src/i386-windows/winemetal.dll" "$w/syswow64/" 2>/dev/null
   fi
   return 0
+}
+
+# Video playback. Wine plays video through GStreamer (winegstreamer), which this runtime was built
+# without. A GStreamer build of the same Wine (CrossOver's, or 'leyline config gstreamer <folder>')
+# supplies winegstreamer and the GStreamer libraries and plugins. As with DXMT, Leyline makes a folder of
+# links so winegstreamer joins this runtime's ntdll, and finds GStreamer through the same path the
+# plugins use. The folder: lib/wine/{x86_64-windows,i386-windows,x86_64-unix} and lib64 -> the libraries.
+gst_dir() {
+  local src=$1 d=$LEYLINE_HOME/components/gstreamer
+  local w=$d/lib/wine
+  mkdir -p "$w/x86_64-unix" "$w/x86_64-windows" || return 1
+  ln -sfn "$src/lib64" "$d/lib64"
+  ln -sf "$src/lib/wine/x86_64-windows/winegstreamer.dll" "$w/x86_64-windows/winegstreamer.dll"
+  if [[ -f $src/lib/wine/i386-windows/winegstreamer.dll ]]; then
+    mkdir -p "$w/i386-windows" && ln -sf "$src/lib/wine/i386-windows/winegstreamer.dll" "$w/i386-windows/winegstreamer.dll"
+  fi
+  ln -sf "$src/lib/wine/x86_64-unix/winegstreamer.so" "$w/x86_64-unix/winegstreamer.so"
+  ln -sf "$G_RUNTIME/lib/wine/x86_64-unix/ntdll.so" "$w/x86_64-unix/ntdll.so"
+  print -r -- "$w"
+}
+
+# Wine loads winegstreamer.dll only when the bottle has a file for it (see dxmt_bottle).
+gst_bottle() {
+  local w=$1 win=$G_PREFIX/drive_c/windows
+  [[ -f $win/system32/winegstreamer.dll ]] || cp "$w/x86_64-windows/winegstreamer.dll" "$win/system32/" 2>/dev/null
+  if [[ -d $win/syswow64 && -f $w/i386-windows/winegstreamer.dll && ! -f $win/syswow64/winegstreamer.dll ]]; then
+    cp "$w/i386-windows/winegstreamer.dll" "$win/syswow64/" 2>/dev/null
+  fi
+  return 0
+}
+
+# gst_register: Media Foundation and DirectShow find the decoders through the registry, so register
+# winegstreamer in the bottle once. Run with game_env's environment, before the game starts.
+gst_register() {
+  (( ${G_GST:-0} )) || return 0
+  local stamp=$G_PREFIX/.leyline/gstreamer
+  [[ -f $stamp ]] && return 0
+  mkdir -p "$G_PREFIX/.leyline"
+  "$G_RUNTIME/bin/wine" regsvr32 /s winegstreamer.dll >/dev/null 2>&1 || return 0
+  if [[ -f $G_PREFIX/drive_c/windows/syswow64/winegstreamer.dll ]]; then
+    "$G_RUNTIME/bin/wine" 'C:\windows\syswow64\regsvr32.exe' /s winegstreamer.dll >/dev/null 2>&1
+  fi
+  : >"$stamp"
 }
 
 # --- Windows and Mac settings kept in the bottle's registry -----------------------------------------
@@ -481,6 +537,17 @@ game_env() {
       fi ;;
   esac
 
+  # Video playback, beside whichever graphics layer: GStreamer, when this runtime lacks it.
+  unset GST_PLUGIN_SYSTEM_PATH GST_REGISTRY; G_GST=0
+  if [[ ! -f $G_RUNTIME/lib/wine/x86_64-unix/winegstreamer.so ]] && truthy "$(json "$f" options.video true)" &&
+     comp=$(component gstreamer); then
+    local gw; gw=$(gst_dir "$comp")
+    export LEYLINE_DLLPATH=${LEYLINE_DLLPATH:+$LEYLINE_DLLPATH:}$gw
+    export GST_PLUGIN_SYSTEM_PATH=${gw:h:h}/lib64/gstreamer-1.0
+    export GST_REGISTRY=$LEYLINE_HOME/components/gstreamer-registry.x86_64.bin
+    gst_bottle "$gw"; G_GST=1
+  fi
+
   # The game's own variables come last, so they win over everything above.
   local line name
   for line in ${(f)"$(game_env_vars "$f")"}; do
@@ -514,7 +581,8 @@ slug() {
 # apply_setting <file> <key> <value>: validate and write one game setting.
 # Settings kept under "options" in a game's file. set, get and unset accept them without the prefix.
 OPTION_KEYS=(fps_limit hud game_mode msync server_priority shader_compiler microsoft_compiler_dll dll_overrides
-             winedebug windows_version option_as_alt command_as_ctrl capture_displays vsync retina dpi virtual_desktop)
+             winedebug windows_version option_as_alt command_as_ctrl capture_displays vsync retina dpi virtual_desktop
+             video)
 opt_key() { if (( ${OPTION_KEYS[(Ie)$1]} )); then print -r -- "options.$1"; else print -r -- "$1"; fi }
 
 apply_setting() {
@@ -522,6 +590,9 @@ apply_setting() {
   k=$(opt_key "$k")
   case $k in
     name|prefix|exe|workdir|processes|art) jset "$f" "$k" string "$v" ;;
+    args)
+      [[ $v != *$'\n'* ]] || die "Launch arguments can't contain a line break."
+      jset "$f" args string "$v" ;;
     backend)
       [[ $v == (d3dmetal|dxmt|dxvk|wined3d) ]] || die "backend is d3dmetal, dxmt, dxvk or wined3d, not '$v'."
       jset "$f" backend string "$v" ;;
@@ -534,7 +605,7 @@ apply_setting() {
     options.fps_limit)
       [[ $v == <-> ]] || die "fps_limit is a number (0 is off), not '$v'."
       jset "$f" "$k" integer "$v" ;;
-    options.hud|options.game_mode|options.msync|options.server_priority|options.capture_displays|options.vsync|options.retina)
+    options.hud|options.game_mode|options.msync|options.server_priority|options.capture_displays|options.vsync|options.retina|options.video)
       case ${(L)v} in
         1|true|yes|on)  jset "$f" "$k" bool YES ;;
         0|false|no|off) jset "$f" "$k" bool NO ;;
@@ -592,6 +663,8 @@ program runs from the default bottle through its Z: drive, so nothing is copied.
   --steam-appid <n>    for artwork
   --set <key=value>    any other setting, like --set fps_limit=120 (repeat it for several)
   --env <NAME=value>   an environment variable for the game (repeat it for several)
+  --args <text>        launch arguments, like --args "-windowed -dx11"
+  --no-fixes           don't apply Leyline's known fixes for this program
   --replace            overwrite a game that already has this id
   --run                start it as soon as it's added
 EOF
@@ -603,20 +676,21 @@ cmd_add() {
     if [[ $a == --[a-z-]##=* ]]; then av+=("${a%%=*}" "${a#*=}"); else av+=("$a"); fi
   done
   set -- "${av[@]}"
-  local exe="" name="" id="" prefix="" workdir="" procs="" backend="" rating="" appid="" replace=0 runafter=0
+  local exe="" name="" id="" prefix="" workdir="" procs="" backend="" rating="" appid="" replace=0 runafter=0 nofixes=0
   while (( $# )); do
     case $1 in
       -h|--help) add_usage; return 0 ;;
-      --name|--id|--prefix|--workdir|--processes|--backend|--rating|--steam-appid|--set|--env)
+      --name|--id|--prefix|--workdir|--processes|--backend|--rating|--steam-appid|--set|--env|--args)
         (( $# >= 2 )) || die "$1 needs a value."
         case $1 in
           --name) name=$2 ;; --id) id=$2 ;; --prefix) prefix=$2 ;; --workdir) workdir=$2 ;;
           --processes) procs=$2 ;; --backend) backend=$2 ;; --rating) rating=$2 ;;
-          --steam-appid) appid=$2 ;; --set) sets+=("$2") ;; --env) [[ $2 == *=* ]] || die "--env takes NAME=value, not '$2'."; sets+=("env.$2") ;;
+          --steam-appid) appid=$2 ;; --set) sets+=("$2") ;; --args) sets+=("args=$2") ;; --env) [[ $2 == *=* ]] || die "--env takes NAME=value, not '$2'."; sets+=("env.$2") ;;
         esac
         shift 2 ;;
       --replace) replace=1; shift ;;
       --run) runafter=1; shift ;;
+      --no-fixes) nofixes=1; shift ;;
       -*) die "Unknown option for add: $1 (see 'leyline add --help')" ;;
       *) [[ -z $exe ]] || die "Add one program at a time: '$exe' and '$1'."; exe=$1; shift ;;
     esac
@@ -652,7 +726,8 @@ cmd_add() {
   [[ -f $prefix/system.reg && -d $prefix/drive_c ]] ||
     die "$prefix isn't a Wine bottle (it needs drive_c and system.reg). Make one with: leyline bottle new"
 
-  [[ -n $name ]] || name=${${exe:t}%.*}
+  [[ -n $name ]] || name=${${winexe##*\\}%.*}
+  local procs_given=$procs
   [[ -n $procs ]] || procs=${winexe##*\\}
   [[ -n $workdir ]] && workdir=${workdir:a} || workdir=$macdir
   [[ -d $workdir ]] || die "The folder $workdir doesn't exist."
@@ -678,6 +753,11 @@ cmd_add() {
     apply_setting "$tmp" exe "$winexe"
     apply_setting "$tmp" workdir "$workdir"
     apply_setting "$tmp" processes "$procs"
+    # Known fixes first, so whatever was asked for on the command line wins over them.
+    if (( ! nofixes )) && fix_find "$winexe" "$appid"; then
+      fix_apply "$tmp" "$id" >&2
+      [[ -z $procs_given ]] || apply_setting "$tmp" processes "$procs_given"
+    fi
     [[ -z $backend ]] || apply_setting "$tmp" backend "$backend"
     [[ -z $rating ]] || apply_setting "$tmp" rating "$rating"
     [[ -z $appid ]] || apply_setting "$tmp" steam_appid "$appid"
@@ -691,6 +771,99 @@ cmd_add() {
   print -r -- "Added $name as '$id'. Start it with: leyline run $id"
   (( runafter )) && cmd_run "$id"
   return 0
+}
+
+# --- Known fixes ---------------------------------------------------------------------------
+fix_files() {
+  local x
+  for x in "${LEYLINE_FIXES:-$LEYLINE_HOME/fixes.json}" "$SELF_DIR/fixes.json"; do [[ -f $x ]] && print -r -- "$x"; done
+  return 0
+}
+
+# fix_find <windows exe path> [steam appid]: the first entry for that program. Sets FX_FILE and FX_I.
+# A pattern matches the end of the path at a folder boundary: bloodstrike\launcher.exe, or Foo.exe.
+fix_find() {
+  local exe=${(L)1//\//\\} appid=${2:-} file i pat
+  # A Steam app id is the surer match (every Steam game starts from steam.exe), so look for it first.
+  if [[ -n $appid ]]; then
+    for file in ${(f)"$(fix_files)"}; do
+      for (( i = 0; ; i++ )); do
+        $PLUTIL -extract "fixes.$i" xml1 -o /dev/null -- "$file" 2>/dev/null || break
+        if [[ $(json "$file" "fixes.$i.steam_appid" "") == $appid ]]; then FX_FILE=$file FX_I=$i; return 0; fi
+      done
+    done
+  fi
+  for file in ${(f)"$(fix_files)"}; do
+    for (( i = 0; ; i++ )); do
+      $PLUTIL -extract "fixes.$i" xml1 -o /dev/null -- "$file" 2>/dev/null || break
+      for pat in ${(s:,:)"$(json "$file" "fixes.$i.exe" "")"}; do
+        pat=${(L)${${pat##[[:space:]]#}%%[[:space:]]#}//\//\\}
+        [[ -n $pat ]] || continue
+        if [[ $exe == $pat || $exe == *\\$pat ]]; then FX_FILE=$file FX_I=$i; return 0; fi
+      done
+    done
+  done
+  return 1
+}
+
+# fix_apply <game file> <id>: writes the found entry's settings and variables into a game's file.
+fix_apply() {
+  local f=$1 gid=$2 line k v; local -a applied
+  for line in ${(f)"$(json_dict "$FX_FILE" "fixes.$FX_I.set")"}; do
+    k=${line%%=*}; v=${line#*=}
+    if ( apply_setting "$f" "$k" "$v" ) 2>/dev/null; then applied+=("$k $v"); else print -r -- "  (skipped $k=$v: this version doesn't take it)"; fi
+  done
+  for line in ${(f)"$(json_dict "$FX_FILE" "fixes.$FX_I.env")"}; do
+    ( apply_setting "$f" "env.${line%%=*}" "${line#*=}" ) 2>/dev/null && applied+=("env $line")
+  done
+  print -r -- "Applied known fixes for $(json "$FX_FILE" "fixes.$FX_I.name" "this game")${applied:+: ${(j:; :)applied}}"
+  v=$(json "$FX_FILE" "fixes.$FX_I.install" "")
+  [[ -n $v ]] && print -r -- "It also needs: leyline install $gid $v"
+  return 0
+}
+
+cmd_fixes() {
+  local file i n=0
+  case ${1:-} in
+    ""|-l|--list)
+      for file in ${(f)"$(fix_files)"}; do
+        for (( i = 0; ; i++ )); do
+          $PLUTIL -extract "fixes.$i" xml1 -o /dev/null -- "$file" 2>/dev/null || break
+          printf "%-30s %-10s %s\n" "$(json "$file" "fixes.$i.name" "?")" "$(json "$file" "fixes.$i.set.rating" "-")" \
+            "$([[ $file == $SELF_DIR/fixes.json ]] && print Leyline || print yours)"
+          n=$(( n + 1 ))
+        done
+      done
+      (( n )) || print "No known fixes yet."
+      return 0 ;;
+  esac
+  local id=$1 action=${2:-show} f
+  f=$(game_file "$id") || exit 1
+  local gname; gname=$(json "$f" name "$id")
+  if ! fix_find "$(json "$f" exe "")" "$(json "$f" steam_appid "")"; then
+    print -r -- "No known fixes for $gname. When you find settings that work, add them to $LEYLINE_HOME/fixes.json"
+    return 1
+  fi
+  case $action in
+    show)
+      local line k v cur
+      print -r -- "$(json "$FX_FILE" "fixes.$FX_I.name" "")  (tested: $(json "$FX_FILE" "fixes.$FX_I.tested" "not said"))"
+      v=$(json "$FX_FILE" "fixes.$FX_I.notes" ""); [[ -n $v ]] && print -r -- "$v"
+      for line in ${(f)"$(json_dict "$FX_FILE" "fixes.$FX_I.set")"}; do
+        k=${line%%=*}; v=${line#*=}; cur=$(json "$f" "$(opt_key "$k")" "")
+        [[ $cur == true ]] && cur=1; [[ $cur == false ]] && cur=0
+        printf "  %-18s %-44s %s\n" "$k" "$v" "$([[ $cur == $v ]] && print "(set)" || print "(now: ${cur:-default})")"
+      done
+      for line in ${(f)"$(json_dict "$FX_FILE" "fixes.$FX_I.env")"}; do printf "  env %s\n" "$line"; done
+      v=$(json "$FX_FILE" "fixes.$FX_I.install" ""); [[ -n $v ]] && print -r -- "  install: $v"
+      print -r -- "Apply with: leyline fixes $id apply" ;;
+    apply)
+      local tmp; tmp=$(mktemp "$LEYLINE_HOME/games/.fix.XXXXXX") || die "Couldn't write to $LEYLINE_HOME/games."
+      cp "$f" "$tmp"
+      ( fix_apply "$tmp" "$id" ) || { rm -f "$tmp"; exit 1 }
+      mv -f "$tmp" "$f" ;;
+    *) die "usage: leyline fixes [<id> [show|apply]]" ;;
+  esac
 }
 
 cmd_env() {
@@ -1332,6 +1505,7 @@ cmd_run() {
   # session's leftovers (services, a stuck winedevice.exe): end them, and start a fresh wineserver.
   end_bottle "$G_PREFIX" "$G_RUNTIME"
   apply_registry
+  gst_register
 
   mkdir -p "$LOG_DIR"
   local log="$LOG_DIR/$id-$(date +%Y%m%d-%H%M%S).log"
@@ -1340,7 +1514,8 @@ cmd_run() {
   local -a launch; launch=("$G_EXE")
   local vd; vd=$(json "$G_FILE" options.virtual_desktop "")
   [[ $vd == <->x<-> ]] && launch=(explorer "/desktop=Leyline-$id,$vd" "$G_EXE")
-  nohup "$G_RUNTIME/bin/wine" "${launch[@]}" "${args[@]}" >"$log" 2>&1 </dev/null &!
+  local -a gargs; [[ -n $G_ARGS ]] && gargs=("${(Q@)${(z)G_ARGS}}")
+  nohup "$G_RUNTIME/bin/wine" "${launch[@]}" "${gargs[@]}" "${args[@]}" >"$log" 2>&1 </dev/null &!
   local wpid=$!
   mark_set "$id" starting "$wpid"
   print -r -- "$log"
@@ -1444,6 +1619,249 @@ cmd_bottle() {
   esac
 }
 
+# --- Steam ---------------------------------------------------------------------------------
+# Steam for Windows in a bottle, and Steam games in the library. A Steam game starts through
+# steam.exe -applaunch <appid>, so Steam handles sign-in, updates and DRM, and Leyline watches the
+# game's own programs to know it's running.
+STEAM_URL=https://cdn.fastly.steamstatic.com/client/installer/SteamSetup.exe
+STEAM_EXE='C:\Program Files (x86)\Steam\steam.exe'
+steam_dir() { print -r -- "$G_PREFIX/drive_c/Program Files (x86)/Steam" }
+acf_get() { /usr/bin/awk -F'"' -v k="$2" 'tolower($2) == tolower(k) { print $4; exit }' "$1" 2>/dev/null }
+
+# steam_libraries: the bottle's Steam library folders on the Mac (steamapps folders).
+steam_libraries() {
+  local sd; sd=$(steam_dir)
+  local -a libs; libs=("$sd/steamapps")
+  local p line
+  for line in ${(f)"$(/usr/bin/awk -F'"' 'tolower($2) == "path" { print $4 }' "$sd/steamapps/libraryfolders.vdf" 2>/dev/null)"}; do
+    p=${line//\\\\/\\}
+    case $p in
+      [A-Za-z]:\\*) p=$G_PREFIX/dosdevices/${(L)p[1]}:/${${p#?:\\}//\\//} ;;
+      *) continue ;;
+    esac
+    [[ -d $p/steamapps ]] && libs+=("${p:A}/steamapps")
+  done
+  print -rl -- ${(u)libs}
+}
+
+# steam_manifest <appid>: the appmanifest file of an installed game, from any library.
+steam_manifest() {
+  local lib; for lib in ${(f)"$(steam_libraries)"}; do
+    [[ -f $lib/appmanifest_$1.acf ]] && { print -r -- "$lib/appmanifest_$1.acf"; return 0 }
+  done
+  return 1
+}
+
+steam_need() {
+  [[ -f $(steam_dir)/steam.exe ]] || die "Steam isn't installed in $G_NAME's bottle. Set it up with: leyline steam setup"
+}
+
+steam_setup() {
+  local target=steam sid=steam
+  while (( $# )); do
+    case $1 in
+      --id) (( $# >= 2 )) || die "--id needs a value."; sid=$2; shift 2 ;;
+      -*) die "usage: leyline steam setup [bottle] [--id <id>]" ;;
+      *) target=$1; shift ;;
+    esac
+  done
+  [[ ! -e $LEYLINE_HOME/games/$sid.json ]] || die "There's already a game called '$sid'. Start Steam with: leyline run $sid"
+  local dir
+  if [[ $target == */* || $target == ~* ]]; then dir=${target:a}; else dir=$LEYLINE_HOME/Bottles/$target; fi
+  [[ -f $dir/system.reg ]] || cmd_bottle new "$dir" >/dev/null || exit 1
+  local runtime; runtime=$(json "$LEYLINE_HOME/config.json" runtime "")
+  local sd="$dir/drive_c/Program Files (x86)/Steam"
+  if [[ ! -f $sd/steam.exe ]]; then
+    local cache=$HOME/Library/Caches/Leyline setup
+    setup=$cache/SteamSetup.exe
+    mkdir -p "$cache"
+    if [[ ! -f $setup ]]; then
+      print -u2 -- "Downloading Steam's installer from Valve..."
+      /usr/bin/curl -fsSL --proto '=https' --max-time 300 -o "$setup.part" "$STEAM_URL" || { rm -f "$setup.part"; die "Couldn't download $STEAM_URL" }
+      [[ $(head -c 2 "$setup.part") == MZ ]] && (( $(stat -f %z "$setup.part") > 1000000 )) ||
+        { rm -f "$setup.part"; die "What came from $STEAM_URL isn't Steam's installer." }
+      mv -f "$setup.part" "$setup"
+    fi
+    print -u2 -- "Installing Steam into $dir ..."
+    WINEPREFIX=$dir WINEDLLOVERRIDES="mscoree,mshtml=" WINEDEBUG=-all "$runtime/bin/wine" "$setup" /S >/dev/null 2>&1
+    WINEPREFIX=$dir "$runtime/bin/wineserver" -w 2>/dev/null
+    [[ -f $sd/steam.exe ]] || die "Steam's installer finished without installing Steam. Try it by hand: WINEPREFIX='$dir' '$runtime/bin/wine' '$setup'"
+  fi
+  cmd_add "$STEAM_EXE" --prefix "$dir" --id "$sid" --name Steam --processes steam.exe >/dev/null || exit 1
+  print -r -- "Steam is in $dir. Start it with: leyline run $sid"
+  print -r -- "Then install games in Steam, and add them with: leyline steam games $sid  and  leyline steam add $sid <appid>"
+}
+
+steam_games() {
+  steam_need
+  local lib m n=0 appid
+  for lib in ${(f)"$(steam_libraries)"}; do
+    for m in $lib/appmanifest_<->.acf(N); do
+      appid=$(acf_get "$m" appid)
+      [[ $appid == 228980 ]] && continue  # Steamworks Common Redistributables
+      printf "%-10s %s\n" "$appid" "$(acf_get "$m" name)"
+      n=$(( n + 1 ))
+    done
+  done
+  (( n )) || print "No games installed in this Steam yet."
+  return 0
+}
+
+# steam_exes <folder>: the game's own programs, for 'processes': installers, crash reporters
+# and redistributables left out. At most four, shallowest first.
+steam_exes() {
+  local -a found; local x n
+  for x in $1/**/*.(#i)exe(N.oe:'REPLY=${#REPLY//[^\/]/}':); do
+    n=${x:t}
+    [[ ${(L)n} == (unins*|*crash*|*redist*|vc_*|vcredist*|dxsetup*|dotnet*|*setup*|*installer*|*report*|*helper*|*easyanticheat*|*battleye*|be*service*|ue4prereq*|cefprocess*|*update*) ]] && continue
+    found+=("$n")
+  done
+  found=("${(@u)found}"); found=("${(@)found[1,4]}")
+  print -r -- "${(j:, :)found}"
+}
+
+steam_add() {
+  (( $# >= 2 )) || die "usage: leyline steam add <steam id> <appid> [add options, like --id or --backend]"
+  load_game "$1"; local appid=$2; shift 2
+  [[ $appid == <-> ]] || die "A Steam app id is a number, not '$appid'. See them with: leyline steam games $G_ID"
+  steam_need
+  local m; m=$(steam_manifest "$appid") || die "App $appid isn't installed in this Steam. See what is: leyline steam games $G_ID"
+  local name dir; name=$(acf_get "$m" name); dir=${m:h}/common/$(acf_get "$m" installdir)
+  [[ -d $dir ]] || die "$name isn't fully installed yet ($dir is missing). Let Steam finish, then try again."
+  local procs; procs=$(steam_exes "$dir")
+  [[ -n $procs ]] || die "Found no program in $dir. Is $name fully installed? Or name its program: leyline steam add $G_ID $appid --processes Game.exe"
+  local -a extra; local a pg=0
+  for a in "$@"; do [[ $a == --processes ]] && pg=1; done
+  (( pg )) || extra+=(--processes "$procs")
+  cmd_add "$STEAM_EXE" --prefix "$G_PREFIX" --name "$name" --steam-appid "$appid" --workdir "$dir" \
+    --args "-silent -applaunch $appid" "${extra[@]}" "$@"
+}
+
+# steam_open <id> <url or appid>: what CrossOver's steamurlhelper does. Hands a steam:// link (or
+# a game to run) to the bottle's Steam, starting Steam first when it isn't running.
+steam_open() {
+  local url=$1
+  [[ $url == <-> ]] && url=steam://rungameid/$url
+  [[ $url == steam://* ]] || die "Give a steam:// link or an app id, not '$url'."
+  steam_need
+  game_env soft
+  cd "$(steam_dir)" || exit 1
+  mkdir -p "$LOG_DIR"
+  nohup "$G_RUNTIME/bin/wine" "$STEAM_EXE" "$url" >>"$LOG_DIR/$G_ID-steam-open.log" 2>&1 </dev/null &!
+  print -r -- "Sent $url to Steam in $G_NAME's bottle."
+}
+
+cmd_steam() {
+  local sub=${1:-}; (( $# )) && shift
+  case $sub in
+    setup) steam_setup "$@" ;;
+    games) (( $# == 1 )) || die "usage: leyline steam games <steam id>"; load_game "$1"; steam_games ;;
+    add)   steam_add "$@" ;;
+    open)  (( $# == 2 )) || die "usage: leyline steam open <id> <steam://link | appid>"; load_game "$1"; steam_open "$2" ;;
+    *) die "usage: leyline steam setup [bottle] | games <id> | add <id> <appid> [options] | open <id> <steam://link|appid>" ;;
+  esac
+}
+
+# --- Runtimes --------------------------------------------------------------------------------
+# A runtime is a packaged Wine (see package-runtime.sh). Installed ones live in LEYLINE_HOME/Runtimes.
+RUNTIME_URL=${LEYLINE_RUNTIME_URL:-https://github.com/leylinehq/leyline/releases/latest/download/leyline-runtime-x86_64.tar.xz}
+
+# runtime_lib <runtime> <library>: where that runtime finds one of the libraries Wine loads.
+runtime_lib() {
+  local rt=$1 name=$2 r
+  [[ -e $rt/lib/$name ]] && { print -r -- "$rt/lib/$name"; return 0 }
+  for r in ${(f)"$(otool -l "$rt/lib/wine/x86_64-unix/ntdll.so" 2>/dev/null | awk '/LC_RPATH/ { getline; getline; print $2 }')"}; do
+    [[ $r == /* && -e $r/$name ]] && { print -r -- "${${:-$r/$name}:A}"; return 0 }
+  done
+  return 1
+}
+
+cmd_runtime() {
+  local cfg=$LEYLINE_HOME/config.json rd=$LEYLINE_HOME/Runtimes sub=${1:-show}; (( $# )) && shift
+  local rt; rt=$(json "$cfg" runtime "" 2>/dev/null)
+  case $sub in
+    show)
+      [[ -n $rt ]] || die "No Wine runtime yet. Get Leyline's: leyline runtime install"
+      print -r -- "runtime   $rt"
+      print -r -- "version   $("$rt/bin/wine" --version 2>/dev/null || print "doesn't start")"
+      local lib p g
+      for lib in libMoltenVK.dylib libfreetype.6.dylib libgnutls.30.dylib libSDL2-2.0.0.dylib; do
+        if p=$(runtime_lib "$rt" $lib); then
+          printf "%-9s %s%s\n" "${${lib#lib}%%[.-]*}" "$p" "$([[ $p == *CrossOver.app/* ]] && print "  (CrossOver's)")"
+        else
+          printf "%-9s %s\n" "${${lib#lib}%%[.-]*}" "not found"
+        fi
+      done
+      if [[ -f $rt/lib/wine/x86_64-unix/winegstreamer.so ]]; then g="built in"
+      elif p=$(component gstreamer); then g="from $p"; else g="none (videos won't play)"; fi
+      print -r -- "video     $g" ;;
+    list)
+      local d n=0
+      for d in $rd/*(N/); do
+        [[ -x $d/bin/wine ]] || continue
+        printf "%s %s\n" "$([[ ${d:A} == ${rt:A} ]] && print '*' || print ' ')" "${d:t}"; n=$(( n + 1 ))
+      done
+      (( n )) || print "No runtimes installed in $rd. Get Leyline's: leyline runtime install"
+      [[ -n $rt && ${rt:A:h} != ${rd:A} ]] && print -r -- "(in use: $rt)"
+      return 0 ;;
+    use)
+      (( $# == 1 )) || die "usage: leyline runtime use <name or folder>"
+      local t=$1; [[ $t == */* ]] && t=${t:a} || t=$rd/$t
+      cmd_config runtime "$t" && print -r -- "Using $t." ;;
+    install)
+      local src=$RUNTIME_URL sum="" a
+      while (( $# )); do
+        case $1 in
+          --sha256) (( $# >= 2 )) || die "--sha256 needs a value."; sum=${(L)2}; shift 2 ;;
+          -*) die "usage: leyline runtime install [file or URL] [--sha256 <hex>]" ;;
+          *) src=$1; shift ;;
+        esac
+      done
+      local cache=$HOME/Library/Caches/Leyline file
+      mkdir -p "$cache" "$rd"
+      if [[ $src == https://* ]]; then
+        file=$cache/${src:t}
+        print -u2 -r -- "Downloading $src ..."
+        /usr/bin/curl -fL --proto '=https' --progress-bar -o "$file.part" "$src" || { rm -f "$file.part"; die "Couldn't download $src" }
+        mv -f "$file.part" "$file"
+        if [[ -z $sum ]]; then
+          sum=$(/usr/bin/curl -fsL --proto '=https' "$src.sha256" 2>/dev/null | awk '{ print $1; exit }') ||
+            die "There's no checksum at $src.sha256. Give one with --sha256 <hex>."
+        fi
+      elif [[ $src == http://* ]]; then
+        die "Use an https:// link."
+      else
+        file=${src:a}; [[ -f $file ]] || die "No such file: $src"
+        [[ -n $sum || ! -f $file.sha256 ]] || sum=$(awk '{ print $1; exit }' "$file.sha256")
+      fi
+      if [[ -n $sum ]]; then
+        [[ $(shasum -a 256 "$file" | awk '{ print $1 }') == $sum ]] || die "${file:t} doesn't match its checksum. Not installed."
+      else
+        print -u2 -r -- "Note: no checksum for ${file:t} (no .sha256 beside it, no --sha256), so it isn't verified."
+      fi
+      local tmp; tmp=$(mktemp -d "$rd/.install.XXXXXX") || die "Couldn't write to $rd."
+      /usr/bin/tar -xf "$file" -C "$tmp" 2>/dev/null || { rm -rf "$tmp"; die "${file:t} isn't a runtime package." }
+      local -a tops; tops=($tmp/*(N/))
+      (( ${#tops} == 1 )) && [[ -x ${tops[1]}/bin/wine ]] || { rm -rf "$tmp"; die "${file:t} isn't a runtime package (no bin/wine in it)." }
+      "${tops[1]}/bin/wine" --version >/dev/null 2>&1 || { rm -rf "$tmp"; die "The runtime in ${file:t} doesn't start on this Mac." }
+      local dest=$rd/${tops[1]:t}
+      if [[ -e $dest ]]; then
+        [[ ${rt:A} == ${dest:A} ]] && { rm -rf "$tmp"; die "${dest:t} is installed and in use already." }
+        rm -rf "$dest"
+      fi
+      mv "${tops[1]}" "$dest"; rm -rf "$tmp"
+      cmd_config runtime "$dest"
+      print -r -- "Installed ${dest:t}, and Leyline uses it from now on. (Before: ${rt:-none}. Go back with: leyline runtime use <folder>)" ;;
+    remove|rm)
+      (( $# == 1 )) || die "usage: leyline runtime remove <name>"
+      local t=$rd/$1
+      [[ $1 != */* && -x $t/bin/wine ]] || die "There's no runtime called '$1' in $rd. See them with: leyline runtime list"
+      [[ ${t:A} != ${rt:A} ]] || die "$1 is the runtime in use. Switch first: leyline runtime use <another>"
+      rm -rf "$t" && print -r -- "Removed $1." ;;
+    *) die "usage: leyline runtime [show | list | install [file or URL] [--sha256 <hex>] | use <name> | remove <name>]" ;;
+  esac
+}
+
 cmd_config() {
   local cfg="$LEYLINE_HOME/config.json" k=${1:-} v=${2:-}
   if [[ -z $k ]]; then
@@ -1452,12 +1870,15 @@ cmd_config() {
   fi
   if [[ $k == components ]]; then
     local c p
-    for c in gptk dxmt dxvk; do
-      if p=$(component $c); then printf "%-5s %s\n" $c "$p"; else printf "%-5s %s\n" $c "not found"; fi
+    for c in gptk dxmt dxvk gstreamer; do
+      if p=$(component $c); then printf "%-10s %s\n" $c "$p"; else printf "%-10s %s\n" $c "not found"; fi
     done
+    if [[ -f $(json "$cfg" runtime "")/lib/wine/x86_64-unix/winegstreamer.so ]]; then
+      print "(the runtime has its own GStreamer, so the gstreamer folder isn't used)"
+    fi
     return 0
   fi
-  [[ $k == (runtime|gptk|dxmt|dxvk) ]] || die "Settings are runtime, gptk, dxmt and dxvk, not '$k'."
+  [[ $k == (runtime|gptk|dxmt|dxvk|gstreamer) ]] || die "Settings are runtime, gptk, dxmt, dxvk and gstreamer, not '$k'."
   if (( $# == 1 )); then json "$cfg" "$k" || exit 1; return; fi
   if [[ $v == --unset ]]; then $PLUTIL -remove "$k" "$cfg" 2>/dev/null || true; return; fi
   v=${v:a}
@@ -1466,6 +1887,8 @@ cmd_config() {
     gptk) [[ -f $v/external/libd3dshared.dylib ]] || die "$v isn't a Game Porting Toolkit folder: there's no external/libd3dshared.dylib in it." ;;
     dxmt) component_ok dxmt "$v" || die "$v isn't a DXMT build: it needs x86_64-windows/winemetal.dll and x86_64-unix/winemetal.so." ;;
     dxvk) component_ok dxvk "$v" || die "$v isn't a DXVK build: it needs x86_64-windows/d3d11.dll." ;;
+    gstreamer) component_ok gstreamer "$v" ||
+      die "$v isn't a GStreamer build of Wine: it needs lib/wine/x86_64-unix/winegstreamer.so, lib/wine/x86_64-windows/winegstreamer.dll and lib64/gstreamer-1.0." ;;
   esac
   if [[ ! -f $cfg ]]; then
     mkdir -p "$LEYLINE_HOME"; print -r -- '{"runtime":""}' >"$cfg"
@@ -1505,6 +1928,8 @@ Keys: name, prefix, exe, workdir, processes, backend, rating, steam_appid, art, 
   capture_displays  on/off: fullscreen takes the whole display    vsync  on/off: allow vertical sync
   retina            on/off: full Retina resolution (whole bottle)  dpi    72-480, 96 is 100% (whole bottle)
   virtual_desktop   a size like 1920x1080: run inside a desktop window of that size, or off
+  video             on/off: cutscenes and in-game video through GStreamer (default on)
+  args              launch arguments, like: leyline set foo args '-windowed "-name=Big Game"'
   microsoft_compiler_dll, dll_overrides, winedebug
 Windows and Mac settings are written into the bottle when the game next starts." ;;
     unset)  print -r -- "usage: leyline unset <id> <key>
@@ -1565,11 +1990,36 @@ Shows the game's folder (the default), its bottle or the log folder in Finder." 
     bottle) print -r -- "usage: leyline bottle new [name|path]    leyline bottle list
 new creates a bottle: a bare name goes in Leyline's Bottles folder, a path is used as it is.
 list shows the bottles in Leyline's Bottles folder and the ones your games use." ;;
-    config) print -r -- "usage: leyline config [runtime|gptk|dxmt|dxvk [<folder> | --unset]]    leyline config components
+    config) print -r -- "usage: leyline config [runtime|gptk|dxmt|dxvk|gstreamer [<folder> | --unset]]    leyline config components
 No arguments prints the settings. One key prints it. A folder sets it, after checking it's a Wine runtime
-(bin/wine), a Game Porting Toolkit folder (external/libd3dshared.dylib), a DXMT build or a DXVK build.
-Graphics folders that aren't set are taken from CrossOver when it's installed. 'config components'
-shows which folder each graphics layer comes from." ;;
+(bin/wine), a Game Porting Toolkit folder (external/libd3dshared.dylib), a DXMT build, a DXVK build, or
+a GStreamer build of the same Wine (lib/wine/.../winegstreamer and lib64/gstreamer-1.0, for video).
+Folders that aren't set are taken from CrossOver when it's installed. 'config components' shows which
+folder each one comes from." ;;
+    runtime) print -r -- "usage: leyline runtime [show]    leyline runtime install [<file or https URL>] [--sha256 <hex>]
+       leyline runtime list    leyline runtime use <name or folder>    leyline runtime remove <name>
+show       the runtime in use: its Wine version, where its libraries come from, and video support
+install    installs a packaged runtime (made by launcher/package-runtime.sh) into Leyline's Runtimes
+           folder and switches to it. With no file, downloads Leyline's from its GitHub releases. The
+           checksum comes from --sha256, or a .sha256 file beside the package (or at the URL + .sha256).
+list, use  the installed runtimes, and switching between them (or to any folder with bin/wine)
+remove     deletes an installed runtime that isn't in use" ;;
+    fixes) print -r -- "usage: leyline fixes    leyline fixes <id> [show|apply]
+Known settings for games that need them. A game matches by its Steam app id or the end of its program's
+path (like bloodstrike\\launcher.exe). 'leyline add' applies a match by itself (--no-fixes to skip).
+  leyline fixes             every known game
+  leyline fixes foo         what's known for foo, and which of it is already set
+  leyline fixes foo apply   set it
+Leyline's list ships with it. Add your own in $LEYLINE_HOME/fixes.json, in the same shape; yours win." ;;
+    steam) print -r -- "usage: leyline steam setup [bottle] [--id <id>]    leyline steam games <steam id>
+       leyline steam add <steam id> <appid> [add options]    leyline steam open <id> <steam://link | appid>
+setup  downloads Valve's Steam installer, installs Steam into a bottle (default: Bottles/steam), and adds
+       it to the library as 'steam'. Start it with: leyline run steam
+games  the games installed in that Steam, with their app ids
+add    puts one in the library. It starts through Steam (steam.exe -applaunch <appid>), so sign-in,
+       updates and DRM work, and Leyline watches the game's own programs. Takes add's options (--id,
+       --backend, --processes ...). Known fixes for the app id are applied.
+open   hands a steam:// link, or an app id to run, to the bottle's Steam, starting Steam if needed" ;;
     install) print -r -- "usage: leyline install <id> <name>...    leyline install --list    leyline install --setup
 One-click installers for what Windows games expect to find. Names from --list install a set of pieces:
   essentials  Visual C++ 2015-2022, D3DX 9, d3dcompiler_47, core fonts
@@ -1625,6 +2075,9 @@ case $cmd in
   bottle)  cmd_bottle "$@" ;;
   config)  (( $# <= 2 )) || die "usage: leyline config [runtime|gptk|dxmt|dxvk [folder]]"; cmd_config "$@" ;;
   install) cmd_install "$@" ;;
+  steam)   cmd_steam "$@" ;;
+  runtime) cmd_runtime "$@" ;;
+  fixes)   (( $# <= 2 )) || die "usage: leyline fixes [<id> [show|apply]]"; cmd_fixes "$@" ;;
   drive)   (( $# >= 1 )) || die "usage: leyline drive <id> [list | add <letter> <folder> | remove <letter>]"; cmd_drive "$@" ;;
   *)       die "Unknown command: $cmd. Run 'leyline help' for the list." ;;
 esac
