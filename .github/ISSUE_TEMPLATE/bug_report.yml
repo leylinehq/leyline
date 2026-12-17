@@ -27,7 +27,7 @@ body:
     attributes:
       label: Leyline version
       description: Leyline → About Leyline, or the release you downloaded.
-      placeholder: "0.2.1"
+      placeholder: "0.3.0"
     validations:
       required: true
   - type: input

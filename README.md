@@ -62,7 +62,7 @@ There are three parts:
 Leyline is an **early preview**. We built it to run one game properly first: Blood Strike on an M4 MacBook Air is rated [Playable](docs/COMPATIBILITY.md).
 
 - The launcher and command are ready to use.
-- **The Wine runtime isn't published yet.** You [build it from source](docs/BUILDING.md) once. It's scripted, but it takes a while.
+- **The Wine runtime comes with each release** (about 80 MB), with the libraries it needs built in. You can also [build it from source](docs/BUILDING.md). Video playback still borrows CrossOver's GStreamer when CrossOver is installed.
 - **D3DMetal is Apple's, so you bring it.** Download Apple's Game Porting Toolkit and point Leyline at it. Without it, the slower `wined3d` backend still works.
 - It needs **Apple Silicon and macOS 15 or later**. The runtime is x86_64 and runs under Rosetta 2.
 - The scrolling and font patches are the newest and the least tested.
@@ -70,9 +70,10 @@ Leyline is an **early preview**. We built it to run one game properly first: Blo
 
 ## Install
 
-1. Download `Leyline-0.2.1.zip` from the [latest release](https://github.com/leylinehq/leyline/releases/latest) and unzip it.
+1. Download `Leyline-0.3.0.zip` from the [releases](https://github.com/leylinehq/leyline/releases) and unzip it.
 2. Move **Leyline.app** to Applications and open it. [First launch](docs/INSTALL.md#first-launch) explains the macOS prompt.
-3. In Settings, choose your Wine runtime and your Game Porting Toolkit folder.
+3. Get the Wine runtime: in Terminal, run `/Applications/Leyline.app/Contents/Resources/leyline runtime install`. It downloads the runtime from the same release, checks it, and sets it up.
+4. Optional: in Settings, choose your Game Porting Toolkit folder for D3DMetal.
 
 [docs/INSTALL.md](docs/INSTALL.md) covers creating a bottle and adding your first game. The app also has built-in help under **Help → Leyline Help**.
 

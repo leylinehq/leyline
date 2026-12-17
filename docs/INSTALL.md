@@ -8,13 +8,13 @@ Leyline is an early preview. This page takes you from nothing to a running game,
 |---|---|
 | A Mac with Apple Silicon, on macOS 15 or later | The launcher uses current SwiftUI. |
 | Rosetta 2 | The Wine runtime is x86_64. Install it with `softwareupdate --install-rosetta --agree-to-license`. |
-| A Leyline Wine runtime | Not published yet. [Build it](BUILDING.md); it's scripted. |
+| A Leyline Wine runtime | `leyline runtime install` downloads it from the releases (below). Or [build it](BUILDING.md). |
 | Apple's Game Porting Toolkit (optional) | It provides D3DMetal, the fastest graphics backend. We can't ship it. |
 | A Wine bottle with your game in it | See [Create a bottle](#create-a-bottle). |
 
 ## Get the app
 
-1. Download `Leyline-<version>.zip` from the [latest release](https://github.com/leylinehq/leyline/releases/latest).
+1. Download `Leyline-<version>.zip` from the [releases](https://github.com/leylinehq/leyline/releases).
 2. Check it against `SHA256SUMS` from the same release:
 
    ```sh
@@ -35,7 +35,15 @@ xattr -dr com.apple.quarantine /Applications/Leyline.app
 
 ## Point Leyline at your runtime
 
-Open **Leyline → Settings** (⌘,) and set two things:
+The quickest way is to let Leyline fetch it. In Terminal:
+
+```sh
+/Applications/Leyline.app/Contents/Resources/leyline runtime install
+```
+
+That downloads `leyline-runtime-x86_64.tar.xz` from the newest release, checks it against its `.sha256`, unpacks it into `~/Library/Application Support/Leyline/Runtimes`, and sets it as the runtime. `leyline runtime` shows what's in use.
+
+Or open **Leyline → Settings** (⌘,) and set two things:
 
 - **Wine runtime:** the folder that contains `bin/wine`, such as the `install` folder from [BUILDING.md](BUILDING.md).
 - **D3DMetal:** the Game Porting Toolkit folder that contains `external/libd3dshared.dylib` and `wine/`.

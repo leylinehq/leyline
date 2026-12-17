@@ -14,7 +14,7 @@ LOG_DIR=${LEYLINE_LOG_DIR:-$HOME/Library/Logs/Leyline}
 PLUTIL=/usr/bin/plutil
 # Leyline's own known fixes ship beside this script; yours (in LEYLINE_HOME) are read first.
 SELF_DIR=${0:A:h}
-VERSION=0.2.1
+VERSION=0.3.0
 STATE_DIR=$LEYLINE_HOME/state
 
 usage() {
@@ -1764,7 +1764,27 @@ cmd_steam() {
 
 # --- Runtimes --------------------------------------------------------------------------------
 # A runtime is a packaged Wine (see package-runtime.sh). Installed ones live in LEYLINE_HOME/Runtimes.
-RUNTIME_URL=${LEYLINE_RUNTIME_URL:-https://github.com/leylinehq/leyline/releases/latest/download/leyline-runtime-x86_64.tar.xz}
+RUNTIME_ASSET=leyline-runtime-x86_64.tar.xz
+RUNTIME_RELEASES=https://api.github.com/repos/leylinehq/leyline/releases?per_page=20
+
+# runtime_latest_url: the newest Leyline release that carries a runtime. (GitHub's "latest" link skips
+# pre-releases, and 0.x releases are pre-releases, so ask the releases list instead.)
+runtime_latest_url() {
+  [[ -n ${LEYLINE_RUNTIME_URL:-} ]] && { print -r -- "$LEYLINE_RUNTIME_URL"; return 0 }
+  local list; list=$(mktemp "${TMPDIR:-/tmp}/leyline-releases.XXXXXX") || return 1
+  /usr/bin/curl -fsSL --proto '=https' --max-time 30 -H 'Accept: application/vnd.github+json' -o "$list" "$RUNTIME_RELEASES" ||
+    { rm -f "$list"; return 1 }
+  local i j name
+  for (( i = 0; i < 20; i++ )); do
+    $PLUTIL -extract "$i" xml1 -o /dev/null -- "$list" 2>/dev/null || break
+    [[ $(json "$list" "$i.draft" false) == false ]] || continue
+    for (( j = 0; ; j++ )); do
+      name=$(json "$list" "$i.assets.$j.name") || break
+      if [[ $name == $RUNTIME_ASSET ]]; then json "$list" "$i.assets.$j.browser_download_url"; rm -f "$list"; return 0; fi
+    done
+  done
+  rm -f "$list"; return 1
+}
 
 # runtime_lib <runtime> <library>: where that runtime finds one of the libraries Wine loads.
 runtime_lib() {
@@ -1809,7 +1829,7 @@ cmd_runtime() {
       local t=$1; [[ $t == */* ]] && t=${t:a} || t=$rd/$t
       cmd_config runtime "$t" && print -r -- "Using $t." ;;
     install)
-      local src=$RUNTIME_URL sum="" a
+      local src="" sum="" a
       while (( $# )); do
         case $1 in
           --sha256) (( $# >= 2 )) || die "--sha256 needs a value."; sum=${(L)2}; shift 2 ;;
@@ -1817,6 +1837,9 @@ cmd_runtime() {
           *) src=$1; shift ;;
         esac
       done
+      if [[ -z $src ]]; then
+        src=$(runtime_latest_url) || die "Couldn't find a runtime in Leyline's releases on GitHub. Give a file or URL instead."
+      fi
       local cache=$HOME/Library/Caches/Leyline file
       mkdir -p "$cache" "$rd"
       if [[ $src == https://* ]]; then

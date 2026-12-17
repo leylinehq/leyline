@@ -7,7 +7,7 @@ set -euo pipefail
 HERE=${0:A:h}
 REPO=${HERE:h}
 OUT=$HERE/build/Leyline.app
-VERSION=0.2.1
+VERSION=0.3.0
 
 cd "$HERE/app"
 swift build -c release

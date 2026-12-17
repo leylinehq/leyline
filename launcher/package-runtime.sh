@@ -95,6 +95,12 @@ for f in $machos; do
   done
   otool -l "$f" | awk '/LC_RPATH/ { getline; getline; print $2 }' | grep -q '^/' && { print -u2 -r -- "  ${f#$STAGE/} still searches an absolute folder"; bad=1 }
 done
+# Build folders in temporary space would be read at run time from a place anyone can create.
+for f in $machos; do
+  if strings -a "$f" | grep -qE '^/(private/(tmp|var/folders)|var/folders)/'; then
+    print -u2 -r -- "  ${f#$STAGE/} has a path in temporary space: $(strings -a "$f" | grep -E '^/(private/(tmp|var/folders)|var/folders)/' | head -1)"; bad=1
+  fi
+done
 (( ! bad )) || die "Some files still point outside the package."
 # Run it from a different place than it was built in.
 mv "$STAGE" "$WORK/moved"
@@ -104,10 +110,18 @@ mv "$WORK/moved" "$STAGE"
 cat >"$STAGE/LEYLINE-RUNTIME.txt" <<EOF
 Leyline runtime $VERSION for macOS (x86_64, runs on Apple silicon through Rosetta 2).
 Wine from CodeWeavers' CrossOver source with Leyline's patches: https://github.com/leylinehq/leyline
-Wine is LGPL 2.1 or later: see share/wine/COPYING.LIB if present, or https://www.winehq.org/license
+Wine is LGPL 2.1 or later. Its license and those of the libraries it carries (MoltenVK, FreeType, GnuTLS,
+Nettle, GMP, libtasn1, SDL2) are in share/leyline/licenses. The libraries are built from their official
+releases by launcher/build-runtime-libs.sh in the same repository.
 Packaged by package-runtime.sh. Install it with: leyline runtime install <this file or its URL>
 EOF
-[[ -f ${RT:h}/../sources/wine/COPYING.LIB ]] && cp "${RT:h}/../sources/wine/COPYING.LIB" "$STAGE/share/wine/COPYING.LIB" 2>/dev/null || true
+# Licenses: Wine's (from WINE_SOURCE, the source tree it was built from) and each library's.
+mkdir -p "$STAGE/share/leyline/licenses"
+for f in ${WINE_SOURCE:-${RT:h:h}/sources/wine}/(COPYING.LIB|LICENSE|AUTHORS)(N.); do
+  mkdir -p "$STAGE/share/leyline/licenses/wine"; cp "$f" "$STAGE/share/leyline/licenses/wine/"
+done
+[[ -d $DEPS/licenses ]] && cp -R "$DEPS/licenses/." "$STAGE/share/leyline/licenses/"
+[[ -f $STAGE/share/leyline/licenses/wine/COPYING.LIB ]] || print -u2 -r -- "Note: Wine's COPYING.LIB wasn't found; set WINE_SOURCE to Wine's source folder."
 
 print -r -- "Compressing..."
 tar -C "$WORK" -cf - "$NAME" | xz -T0 -6 >"$OUT/$FILE.tar.xz"

@@ -4,6 +4,10 @@ All notable changes to Leyline. This project follows [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.3.0]: a Windows PC's worth of features, and a runtime you can download
+
+The Wine runtime is now published with each release as `leyline-runtime-x86_64.tar.xz`. `leyline runtime install` fetches it, checks its SHA-256 and sets it up. Its libraries (MoltenVK, FreeType, GnuTLS, SDL2) are built from their official releases, so it needs nothing from CrossOver. Video playback still uses CrossOver's GStreamer when CrossOver is installed, and D3DMetal is still Apple's, from the Game Porting Toolkit.
+
 ### Added
 
 - **Two more graphics layers: DXMT and DXVK.** `leyline set <id> backend dxmt` runs DirectX 10 and 11 straight on Metal. `backend dxvk` runs DirectX 9, 10 and 11 through Vulkan, and gives DirectX 9 games a fast route. Leyline uses your own copies (`leyline config dxmt|dxvk <folder>`) or the ones in an installed CrossOver; `leyline config components` shows which.
@@ -13,7 +17,7 @@ All notable changes to Leyline. This project follows [Semantic Versioning](https
 - **Video playback.** Cutscenes and in-game video play through GStreamer, from a GStreamer build of the same Wine (CrossOver's, or `leyline config gstreamer <folder>`). On by default; a Video playback switch in the app.
 - **Known fixes.** `fixes.json` ships with Leyline and holds settings for games that need them; `leyline add` and the app apply a match by itself. `leyline fixes [<id> [apply]]`, and your own in `fixes.json` in Leyline's folder.
 - **Steam.** `leyline steam setup` installs Steam for Windows in a bottle. `steam games` and `steam add <appid>` put its games in the library, launched through Steam. `steam open` hands Steam a `steam://` link.
-- **Runtimes.** `leyline runtime` shows the runtime in use. `runtime install` installs a packaged one (checksummed), and `runtime use` switches between them. `launcher/package-runtime.sh` makes a package that doesn't depend on where it was built.
+- **Runtimes.** `leyline runtime` shows the runtime in use. `runtime install` installs a packaged one (checksummed), and `runtime use` switches between them. `launcher/package-runtime.sh` makes a package that doesn't depend on where it was built, and `launcher/build-runtime-libs.sh` builds the libraries it carries (MoltenVK, FreeType, GnuTLS, SDL2) from their official releases, so a package needs nothing from CrossOver.
 - **Launch arguments** per game: `leyline set <id> args "-windowed"`, `add --args`, and a Launch options field in the app.
 - DirectX 12 runs on every backend: D3DMetal, or Wine's vkd3d on the others.
 
@@ -65,7 +69,8 @@ The first public release. We built it to run one game properly first.
 - The app is ad-hoc signed, not notarized.
 - One game is rated so far: Blood Strike, Playable.
 
-[Unreleased]: https://github.com/leylinehq/leyline/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/leylinehq/leyline/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/leylinehq/leyline/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/leylinehq/leyline/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/leylinehq/leyline/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/leylinehq/leyline/releases/tag/v0.1.0
