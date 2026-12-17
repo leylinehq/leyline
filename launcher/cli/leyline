@@ -48,10 +48,15 @@ Terminal control
   shell <id>                    open a shell with the game's bottle and environment set
   open <id> [game|bottle|logs]  show the game's folder, bottle or logs in Finder
 
+Windows
+  install <id> <name>...        one-click installers: essentials, vcrun, directx, dotnet48, fonts, mono ...
+                                (install --list: all of them; install <id>: what the bottle has)
+  drive <id> [add|remove ...]   Windows drive letters for Mac folders: list, add D: ~/Games, remove D:
+
 Setup
   bottle new [name|path]        create a bottle (a Windows C: drive)
   bottle list                   bottles Leyline knows about
-  config [key [value]]          show or set the Wine runtime and Game Porting Toolkit folders
+  config [key [value]]          show or set the runtime and graphics folders (config components: what's found)
 
 Other
   help [<command>]              this list, or the details of one command
@@ -283,6 +288,136 @@ game_env_vars() {
   '
 }
 
+# --- Graphics layers --------------------------------------------------------------------------------
+# Where CrossOver keeps its copies. Used when 'leyline config' doesn't name a folder.
+# LEYLINE_CX_SUPPORT (a :-separated list) replaces these, for tests.
+if [[ -n ${LEYLINE_CX_SUPPORT:-} ]]; then
+  CX_SUPPORT=(${(s.:.)LEYLINE_CX_SUPPORT})
+else
+  CX_SUPPORT=(/Applications/CrossOver.app/Contents/SharedSupport/CrossOver
+              $HOME/Applications/CrossOver.app/Contents/SharedSupport/CrossOver)
+fi
+
+component_ok() {  # component_ok <gptk|dxmt|dxvk> <folder>
+  case $1 in
+    gptk) [[ -f $2/external/libd3dshared.dylib && -d $2/wine/x86_64-windows ]] ;;
+    dxmt) [[ -f $2/x86_64-windows/winemetal.dll && -f $2/x86_64-unix/winemetal.so ]] ;;
+    dxvk) [[ -f $2/x86_64-windows/d3d11.dll ]] ;;
+    *) return 1 ;;
+  esac
+}
+
+# component <gptk|dxmt|dxvk>: the folder holding that graphics layer, from 'leyline config', or else
+# from an installed CrossOver. Fails, printing nothing, when there's none.
+component() {
+  local name=$1 p cx
+  p=$(json "$LEYLINE_HOME/config.json" "$name" "")
+  if [[ -z $p ]]; then
+    for cx in $CX_SUPPORT; do
+      case $name in
+        gptk) p=$cx/lib64/apple_gptk ;;
+        *)    p=$cx/lib/$name ;;
+      esac
+      component_ok "$name" "$p" && break
+      p=
+    done
+  fi
+  [[ -n $p ]] && component_ok "$name" "$p" || return 1
+  print -r -- "$p"
+}
+
+# DXMT's Mac half (winemetal.so) loads winemac.so and ntdll.so from its own folder. Give it a folder
+# of links where those are this runtime's, so it joins Leyline's Wine and not another one.
+dxmt_dir() {
+  local src=$1 d=$LEYLINE_HOME/components/dxmt
+  mkdir -p "$d/x86_64-unix" || return 1
+  ln -sfn "$src/x86_64-windows" "$d/x86_64-windows"
+  if [[ -d $src/i386-windows ]]; then ln -sfn "$src/i386-windows" "$d/i386-windows"; fi
+  ln -sf "$src/x86_64-unix/winemetal.so" "$d/x86_64-unix/winemetal.so"
+  ln -sf "$G_RUNTIME/lib/wine/x86_64-unix/winemac.so" "$d/x86_64-unix/winemac.so"
+  ln -sf "$G_RUNTIME/lib/wine/x86_64-unix/ntdll.so" "$d/x86_64-unix/ntdll.so"
+  print -r -- "$d"
+}
+
+# Wine loads a builtin DLL only when the bottle has a file for it, and winemetal.dll is new to Wine.
+dxmt_bottle() {
+  local src=$1 w=$G_PREFIX/drive_c/windows
+  [[ -f $w/system32/winemetal.dll ]] || cp "$src/x86_64-windows/winemetal.dll" "$w/system32/" 2>/dev/null
+  if [[ -d $w/syswow64 && -f $src/i386-windows/winemetal.dll && ! -f $w/syswow64/winemetal.dll ]]; then
+    cp "$src/i386-windows/winemetal.dll" "$w/syswow64/" 2>/dev/null
+  fi
+  return 0
+}
+
+# --- Windows and Mac settings kept in the bottle's registry -----------------------------------------
+# app_exes: the program names Wine's per-program settings (AppDefaults) are written for.
+app_exes() {
+  local -a out; local n seen=" "
+  for n in ${(s:,:)"$(process_names "$G_FILE")"} "${G_EXE##*\\}"; do
+    n=${${n##[[:space:]]#}%%[[:space:]]#}; n=${n##*\\}; n=${n##*/}
+    [[ -n $n && $n != *[*?:]* ]] || continue
+    [[ $n == *.* ]] || n+=.exe
+    [[ $n == *.(#i)exe ]] || continue
+    [[ $seen == *" ${(L)n} "* ]] && continue
+    seen+="${(L)n} "; out+=("$n")
+  done
+  print -rl -- $out
+}
+
+yn() { truthy "$1" && print y || print n }
+yn_side() { [[ $2 == both || $2 == ${(L)1} ]] && print y || print n }  # yn_side <Left|Right> <off|left|right|both>
+
+# reg_entries: every registry value this game's settings ask for, one KEY<tab>NAME<tab>VALUE per line,
+# VALUE in .reg syntax.
+reg_entries() {
+  local f=$G_FILE e side t=$'\t' hk='HKEY_CURRENT_USER\Software\Wine'
+  local ver=$(json "$f" options.windows_version "") oa=$(json "$f" options.option_as_alt "")
+  local cc=$(json "$f" options.command_as_ctrl "") cap=$(json "$f" options.capture_displays "")
+  local vs=$(json "$f" options.vsync "") ret=$(json "$f" options.retina "") dpi=$(json "$f" options.dpi "")
+  for e in ${(f)"$(app_exes)"}; do
+    [[ -n $ver ]] && print -r -- "$hk\\AppDefaults\\$e${t}Version${t}\"$ver\""
+    for side in Left Right; do
+      [[ -n $oa ]] && print -r -- "$hk\\AppDefaults\\$e\\Mac Driver${t}${side}OptionIsAlt${t}\"$(yn_side $side $oa)\""
+      [[ -n $cc ]] && print -r -- "$hk\\AppDefaults\\$e\\Mac Driver${t}${side}CommandIsCtrl${t}\"$(yn_side $side $cc)\""
+    done
+    [[ -n $cap ]] && print -r -- "$hk\\AppDefaults\\$e\\Mac Driver${t}CaptureDisplaysForFullscreen${t}\"$(yn $cap)\""
+    [[ -n $vs ]] && print -r -- "$hk\\AppDefaults\\$e\\Mac Driver${t}AllowVerticalSync${t}\"$(yn $vs)\""
+  done
+  [[ -n $ret ]] && print -r -- "$hk\\Mac Driver${t}RetinaMode${t}\"$(yn $ret)\""
+  [[ -n $dpi ]] && print -r -- "HKEY_CURRENT_USER\\Control Panel\\Desktop${t}LogPixels${t}dword:$(printf %08x $dpi)"
+  return 0
+}
+
+# apply_registry: bring the bottle's registry in line with the game's settings. It runs only when they
+# changed since the last time, and removes a value whose setting was unset. Values Leyline never set
+# are left alone.
+apply_registry() {
+  local stamp=$G_PREFIX/.leyline/registry-$G_ID new old line key rest name
+  new=$(reg_entries); old=$(cat "$stamp" 2>/dev/null)
+  [[ $new == "$old" ]] && return 0
+  local -A want body
+  for line in ${(f)new}; do
+    key=${line%%$'\t'*}; rest=${line#*$'\t'}; name=${rest%%$'\t'*}
+    want[$key$'\t'$name]=1
+    body[$key]+="\"$name\"=${rest#*$'\t'}"$'\n'
+  done
+  for line in ${(f)old}; do
+    key=${line%%$'\t'*}; rest=${line#*$'\t'}; name=${rest%%$'\t'*}
+    (( ${+want[$key$'\t'$name]} )) || body[$key]+="\"$name\"=-"$'\n'
+  done
+  local text=$'REGEDIT4\n'
+  for key in ${(ko)body}; do text+=$'\n'"[$key]"$'\n'"${body[$key]}"; done
+  local tmp=$G_PREFIX/drive_c/windows/temp/leyline-$G_ID.reg
+  mkdir -p "${tmp:h}" && print -r -- "$text" >| "$tmp" || return 1
+  if "$G_RUNTIME/bin/wine" reg import "C:\\windows\\temp\\leyline-$G_ID.reg" >/dev/null 2>&1; then
+    mkdir -p "${stamp:h}" && print -r -- "$new" >| "$stamp"
+  else
+    print -u2 -r -- "Couldn't write $G_NAME's Windows settings into its bottle. It starts without them."
+  fi
+  rm -f "$tmp"
+  return 0
+}
+
 # game_env <strict|soft>: exports the environment the game's settings ask for. Strict (a launch)
 # stops when D3DMetal is missing; soft (wine, exec, shell) carries on without it.
 game_env() {
@@ -290,7 +425,15 @@ game_env() {
   export WINEPREFIX=$G_PREFIX
   shader_compiler check
   local extra; extra=$(json "$f" options.dll_overrides "")
-  export WINEDLLOVERRIDES="mscoree,mshtml=;$G_DLLOVR${extra:+;$extra}"
+  # Without Wine Mono or Wine Gecko in the bottle, keep Wine from offering to download them mid-game.
+  local off=
+  [[ -d $G_PREFIX/drive_c/windows/mono ]] || off+=mscoree,
+  # (Wine makes an empty gecko/plugin folder in every bottle; Gecko itself is gecko/<version>.)
+  local -a gk; gk=($G_PREFIX/drive_c/windows/system32/gecko/[0-9]*(N/))
+  (( ${#gk} )) || off+=mshtml,
+  local -a ovr; [[ -n $off ]] && ovr+=("${off%,}=")
+  [[ -n $G_DLLOVR ]] && ovr+=("$G_DLLOVR"); [[ -n $extra ]] && ovr+=("$extra")
+  export WINEDLLOVERRIDES=${(j:;:)ovr}
   export ROSETTA_ADVERTISE_AVX=1 DOTNET_EnableWriteXorExecute=0
   export WINEDEBUG=$(json "$f" options.winedebug fixme-all)
 
@@ -314,15 +457,29 @@ game_env() {
   if truthy "$(json "$f" options.server_priority true)"; then export LEYLINE_SERVER_QOS=1; else unset LEYLINE_SERVER_QOS; fi
   if truthy "$(json "$f" options.msync true)"; then export WINEMSYNC=1; else export WINEMSYNC=0; fi
 
-  if [[ $G_BACKEND == d3dmetal ]]; then
-    local gptk; gptk=$(json "$LEYLINE_HOME/config.json" gptk "")
-    if [[ -n $gptk && -f $gptk/external/libd3dshared.dylib ]]; then
-      export LEYLINE_DLLPATH=$gptk/wine
-      export CX_APPLEGPTK_LIBD3DSHARED_PATH=$gptk/external/libd3dshared.dylib
-    elif [[ $1 == strict ]]; then
-      die "D3DMetal isn't installed. Import it from Apple's Game Porting Toolkit: leyline config gptk <folder>"
-    fi
-  fi
+  # The graphics layer. Each one is a folder of DLLs that Wine searches before its own (patch 0001).
+  unset LEYLINE_DLLPATH CX_APPLEGPTK_LIBD3DSHARED_PATH
+  local comp
+  case $G_BACKEND in
+    d3dmetal)
+      if comp=$(component gptk); then
+        export LEYLINE_DLLPATH=$comp/wine CX_APPLEGPTK_LIBD3DSHARED_PATH=$comp/external/libd3dshared.dylib
+      elif [[ $1 == strict ]]; then
+        die "D3DMetal isn't installed. Import it from Apple's Game Porting Toolkit: leyline config gptk <folder>"
+      fi ;;
+    dxmt)
+      if comp=$(component dxmt); then
+        export LEYLINE_DLLPATH=$(dxmt_dir "$comp"); dxmt_bottle "$comp"
+      elif [[ $1 == strict ]]; then
+        die "DXMT isn't installed. Point Leyline at a DXMT build: leyline config dxmt <folder>"
+      fi ;;
+    dxvk)
+      if comp=$(component dxvk); then
+        export LEYLINE_DLLPATH=$comp
+      elif [[ $1 == strict ]]; then
+        die "DXVK isn't installed. Point Leyline at a DXVK build: leyline config dxvk <folder>"
+      fi ;;
+  esac
 
   # The game's own variables come last, so they win over everything above.
   local line name
@@ -355,16 +512,18 @@ slug() {
 }
 
 # apply_setting <file> <key> <value>: validate and write one game setting.
+# Settings kept under "options" in a game's file. set, get and unset accept them without the prefix.
+OPTION_KEYS=(fps_limit hud game_mode msync server_priority shader_compiler microsoft_compiler_dll dll_overrides
+             winedebug windows_version option_as_alt command_as_ctrl capture_displays vsync retina dpi virtual_desktop)
+opt_key() { if (( ${OPTION_KEYS[(Ie)$1]} )); then print -r -- "options.$1"; else print -r -- "$1"; fi }
+
 apply_setting() {
   local f=$1 k=$2 v=$3
-  case $k in
-    fps_limit|hud|game_mode|msync|server_priority|shader_compiler|microsoft_compiler_dll|dll_overrides|winedebug)
-      k=options.$k ;;
-  esac
+  k=$(opt_key "$k")
   case $k in
     name|prefix|exe|workdir|processes|art) jset "$f" "$k" string "$v" ;;
     backend)
-      [[ $v == (d3dmetal|wined3d) ]] || die "backend is d3dmetal or wined3d, not '$v'."
+      [[ $v == (d3dmetal|dxmt|dxvk|wined3d) ]] || die "backend is d3dmetal, dxmt, dxvk or wined3d, not '$v'."
       jset "$f" backend string "$v" ;;
     rating)
       [[ $v == (flawless|playable|tweaks|broken|untested) ]] || die "rating is flawless, playable, tweaks, broken or untested, not '$v'."
@@ -375,7 +534,7 @@ apply_setting() {
     options.fps_limit)
       [[ $v == <-> ]] || die "fps_limit is a number (0 is off), not '$v'."
       jset "$f" "$k" integer "$v" ;;
-    options.hud|options.game_mode|options.msync|options.server_priority)
+    options.hud|options.game_mode|options.msync|options.server_priority|options.capture_displays|options.vsync|options.retina)
       case ${(L)v} in
         1|true|yes|on)  jset "$f" "$k" bool YES ;;
         0|false|no|off) jset "$f" "$k" bool NO ;;
@@ -385,6 +544,19 @@ apply_setting() {
       [[ $v == (leyline|microsoft) ]] || die "shader_compiler is leyline or microsoft, not '$v'."
       jset "$f" "$k" string "$v" ;;
     options.microsoft_compiler_dll|options.dll_overrides|options.winedebug) jset "$f" "$k" string "$v" ;;
+    options.windows_version)
+      [[ $v == (win11|win10|win81|win8|win7|vista|winxp64|winxp) ]] ||
+        die "windows_version is win11, win10, win81, win8, win7, vista, winxp64 or winxp, not '$v'."
+      jset "$f" "$k" string "$v" ;;
+    options.option_as_alt|options.command_as_ctrl)
+      [[ $v == (off|left|right|both) ]] || die "${k#options.} is off, left, right or both, not '$v'."
+      jset "$f" "$k" string "$v" ;;
+    options.dpi)
+      [[ $v == <-> ]] && (( v >= 72 && v <= 480 )) || die "dpi is a number from 72 to 480 (96 is Windows' 100%), not '$v'."
+      jset "$f" "$k" integer "$v" ;;
+    options.virtual_desktop)
+      [[ $v == (off|<->x<->) ]] || die "virtual_desktop is a size like 1920x1080, or off, not '$v'."
+      jset "$f" "$k" string "$v" ;;
     env.*)
       local name=${k#env.}
       [[ $name == [A-Za-z_][A-Za-z0-9_]# ]] || die "'$name' isn't a valid variable name (letters, digits and _, not starting with a digit)."
@@ -415,7 +587,7 @@ program runs from the default bottle through its Z: drive, so nothing is copied.
   --prefix <bottle>    the bottle to use (default: the one the program is in, else the default bottle)
   --workdir <folder>   the folder to start it in (default: the program's folder)
   --processes <list>   program names that show it's running, comma-separated
-  --backend <name>     d3dmetal (default) or wined3d
+  --backend <name>     d3dmetal (default), dxmt, dxvk or wined3d
   --rating <name>      flawless, playable, tweaks, broken or untested
   --steam-appid <n>    for artwork
   --set <key=value>    any other setting, like --set fps_limit=120 (repeat it for several)
@@ -545,6 +717,196 @@ cmd_env() {
   mv -f "$tmp" "$f"
 }
 
+cmd_drive() {
+  load_game "$1"; shift
+  local dd=$G_PREFIX/dosdevices l t
+  [[ -d $dd ]] || die "$G_NAME's bottle has no drive list ($dd)."
+  case ${1:-list} in
+    list)
+      (( $# <= 1 )) || die "usage: leyline drive <id> [list]"
+      for l in $dd/[a-z]:(N@); do printf "%s  %s\n" "${(U)${l:t}}" "$(readlink "$l")"; done ;;
+    add)
+      (( $# == 3 )) || die "usage: leyline drive <id> add <letter> <folder>"
+      l=${(L)2%:}; t=${~3}; t=${t:a}
+      [[ $l == [d-y] ]] || die "Use a letter from D to Y. C: is the bottle's own drive and Z: is the whole Mac."
+      [[ -d $t ]] || die "$3 isn't a folder."
+      if [[ -e $dd/$l: || -L $dd/$l: ]]; then
+        die "${(U)l}: is already $(readlink "$dd/$l:"). Remove it first: leyline drive $G_ID remove ${(U)l}"
+      fi
+      ln -s "$t" "$dd/$l:" || die "Couldn't add ${(U)l}:."
+      print -r -- "${(U)l}: is $t. Programs see it from their next start." ;;
+    remove|rm)
+      (( $# == 2 )) || die "usage: leyline drive <id> remove <letter>"
+      l=${(L)2%:}
+      [[ $l == [d-y] ]] || die "Only D: to Y: can be removed here."
+      [[ -L $dd/$l: ]] || die "${(U)l}: isn't a drive in $G_NAME's bottle."
+      unlink "$dd/$l:" && print -r -- "Removed ${(U)l}:." ;;
+    *) die "usage: leyline drive <id> [list | add <letter> <folder> | remove <letter>]" ;;
+  esac
+}
+
+# --- Installers --------------------------------------------------------------------------------------
+# Leyline's one-click components are sets of winetricks verbs. Any other winetricks verb works as itself.
+PKG_ORDER=(essentials vcrun directx dotnet48 fonts physx xna openal mono gecko)
+typeset -A PKG_VERBS PKG_ABOUT
+PKG_VERBS=(
+  essentials 'vcrun2022 d3dx9 d3dcompiler_47 corefonts'
+  vcrun      'vcrun2022'
+  directx    'd3dx9 d3dx10_43 d3dx11_43 d3dcompiler_43 d3dcompiler_47 xact xact_x64'
+  dotnet48   'dotnet48'
+  fonts      'corefonts'
+  physx      'physx'
+  xna        'xna40'
+  openal     'openal'
+)
+PKG_ABOUT=(
+  essentials 'what most games need: Visual C++, D3DX 9, the shader compiler and core fonts'
+  vcrun      'Visual C++ 2015-2022 runtime'
+  directx    'DirectX helpers: D3DX 9/10/11, shader compilers, XACT audio'
+  dotnet48   'Microsoft .NET Framework 4.8 (big; takes a while)'
+  fonts      'Arial, Times New Roman, Verdana and the other core fonts'
+  physx      'NVIDIA PhysX'
+  xna        'Microsoft XNA Framework 4.0'
+  openal     'OpenAL audio'
+  mono       "Wine Mono, Wine's own .NET, for .NET launchers and tools"
+  gecko      "Wine Gecko, Wine's own web engine, for programs with built-in web pages"
+)
+
+# Wine Mono and Wine Gecko: the versions Leyline's Wine (11.0) asks for, checked against the SHA-256
+# sums in Wine's own source (dlls/appwiz.cpl/addons.c).
+typeset -A ADDON_URL ADDON_SHA
+ADDON_URL=(
+  mono-10.4.1          https://dl.winehq.org/wine/wine-mono/10.4.1/wine-mono-10.4.1-x86.msi
+  gecko-2.47.4-x86     https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86.msi
+  gecko-2.47.4-x86_64  https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86_64.msi
+)
+ADDON_SHA=(
+  mono-10.4.1          071f4b2887e1c97a11d791ff3d65be9429eed6dec4c2708888bfd546ba358e23
+  gecko-2.47.4-x86     26cecc47706b091908f7f814bddb074c61beb8063318e9efc5a7f789857793d6
+  gecko-2.47.4-x86_64  e590b7d988a32d6aa4cf1d8aa3aa3d33766fdd4cf4c89c2dcc2095ecb28d066f
+)
+
+winetricks_bin() {
+  local w
+  if w=$(command -v winetricks 2>/dev/null); then print -r -- "$w"; return 0; fi
+  w=$LEYLINE_HOME/tools/winetricks
+  [[ -x $w ]] && print -r -- "$w"
+}
+
+setup_winetricks() {
+  local d=$LEYLINE_HOME/tools url=https://raw.githubusercontent.com/Winetricks/winetricks/master/src/winetricks
+  mkdir -p "$d" || die "Couldn't write to $d."
+  print -r -- "Downloading winetricks from github.com/Winetricks/winetricks..."
+  curl -fsSL --proto '=https' -o "$d/winetricks.part" "$url" || { rm -f "$d/winetricks.part"; die "Couldn't download winetricks."; }
+  if [[ $(head -c 9 "$d/winetricks.part") != '#!/bin/sh' ]]; then
+    rm -f "$d/winetricks.part"; die "That download isn't the winetricks script, so nothing was installed."
+  fi
+  chmod +x "$d/winetricks.part" && mv -f "$d/winetricks.part" "$d/winetricks"
+  local ver; ver=$("$d/winetricks" --version 2>/dev/null | head -1)
+  print -r -- "winetricks ${ver%% *} is at $d/winetricks."
+  command -v cabextract >/dev/null || print -r -- "DirectX, fonts and some others also need cabextract: brew install cabextract"
+}
+
+sha256() { /usr/bin/shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1 }
+
+install_addon() {  # install_addon <mono|gecko>; needs load_game and the install environment
+  local what=$1 ver target key url file cache=$HOME/Library/Caches/Leyline rc
+  local -a keys
+  case $what in
+    mono)  ver=10.4.1; keys=(mono-$ver); target=$G_PREFIX/drive_c/windows/mono ;;
+    gecko) ver=2.47.4; keys=(gecko-$ver-x86 gecko-$ver-x86_64); target=$G_PREFIX/drive_c/windows/system32/gecko/$ver ;;
+  esac
+  grep -qa -- "$ver" "$G_RUNTIME/lib/wine/x86_64-windows/appwiz.cpl" 2>/dev/null ||
+    die "This Wine asks for a $what version Leyline doesn't know. Install its .msi with: leyline wine $G_ID msiexec /i <file.msi>"
+  if [[ -d $target ]]; then print -r -- "Wine ${(C)what} $ver is already in the bottle."; return 0; fi
+  mkdir -p "$cache" || die "Couldn't write to $cache."
+  for key in $keys; do
+    url=$ADDON_URL[$key]; file=$cache/${url:t}
+    if [[ ! -f $file || $(sha256 "$file") != $ADDON_SHA[$key] ]]; then
+      print -r -- "Downloading ${url:t}..."
+      curl -fL --proto '=https' --retry 2 -sS -o "$file.part" "$url" || { rm -f "$file.part"; die "Couldn't download $url"; }
+      mv -f "$file.part" "$file"
+    fi
+    if [[ $(sha256 "$file") != $ADDON_SHA[$key] ]]; then
+      rm -f "$file"; die "${url:t} doesn't match the checksum in Wine's source, so it was deleted. Nothing was installed."
+    fi
+    cp "$file" "$G_PREFIX/drive_c/windows/temp/" || die "Couldn't copy ${url:t} into the bottle."
+    print -r -- "Installing ${url:t}..."
+    "$G_RUNTIME/bin/wine" msiexec /i "C:\\windows\\temp\\${url:t}" /qn >/dev/null 2>&1; rc=$?
+    WINEPREFIX=$G_PREFIX "$G_RUNTIME/bin/wineserver" -w 2>/dev/null
+    rm -f "$G_PREFIX/drive_c/windows/temp/${url:t}"
+    (( rc == 0 )) || die "Installing ${url:t} failed (msiexec exit $rc)."
+  done
+  print -r -- "Installed Wine ${(C)what} $ver."
+}
+
+installed_list() {
+  local any=0 v
+  print -r -- "In $G_NAME's bottle:"
+  if [[ -d $G_PREFIX/drive_c/windows/mono ]]; then print -r -- "  mono"; any=1; fi
+  for v in $G_PREFIX/drive_c/windows/system32/gecko/[0-9]*(N/); do print -r -- "  gecko ${v:t}"; any=1; done
+  if [[ -s $G_PREFIX/winetricks.log ]]; then sort -u "$G_PREFIX/winetricks.log" | sed 's/^/  /'; any=1; fi
+  (( any )) || print -r -- "  nothing from Leyline's installers or winetricks yet"
+  return 0
+}
+
+cmd_install() {
+  case ${1:-} in
+    ""|-l|--list)
+      print -r -- "Components (leyline install <id> <name>...):"
+      local n; for n in $PKG_ORDER; do printf "  %-11s %s\n" "$n" "$PKG_ABOUT[$n]"; done
+      print -r -- "Any winetricks verb works too, like vcrun2019 or d3dx9_43 (see: winetricks list-all)."
+      return 0 ;;
+    --setup) (( $# == 1 )) || die "usage: leyline install --setup"; setup_winetricks; return ;;
+  esac
+  local id=$1; shift
+  load_game "$id"
+  if (( ! $# )); then installed_list; return 0; fi
+  local -aU verbs addons; local c   # -U: each verb once, however many sets name it
+  for c in "$@"; do
+    case $c in
+      mono|gecko) addons+=($c) ;;
+      -*) die "Unknown option for install: $c" ;;
+      *)
+        if (( ${+PKG_VERBS[$c]} )); then verbs+=(${=PKG_VERBS[$c]})
+        elif [[ $c == [a-z0-9_.-]## ]]; then verbs+=($c)
+        else die "'$c' isn't a component. See: leyline install --list"
+        fi ;;
+    esac
+  done
+  local wt=
+  if (( ${#verbs} )); then
+    wt=$(winetricks_bin) || die "Installers use winetricks, which isn't here yet. Get it with: leyline install --setup   (or: brew install winetricks)"
+  fi
+  game_state "$G_FILE" "$id"
+  [[ $S_STATE == stopped ]] || die "$G_NAME is $S_STATE. Quit it first: installers need its bottle to themselves."
+
+  game_env soft
+  unset WINEDLLOVERRIDES LEYLINE_GAME_BUNDLE
+  export WINE=$G_RUNTIME/bin/wine WINESERVER=$G_RUNTIME/bin/wineserver PATH="$G_RUNTIME/bin:$PATH" WINEDEBUG=-all
+  end_bottle "$G_PREFIX" "$G_RUNTIME"
+  for c in $addons; do install_addon $c; done
+  (( ${#verbs} )) || return 0
+
+  command -v cabextract >/dev/null ||
+    print -u2 -r -- "Note: cabextract isn't installed, and DirectX, fonts and some others need it: brew install cabextract"
+  mkdir -p "$LOG_DIR"
+  local log="$LOG_DIR/$id-install-$(date +%Y%m%d-%H%M%S).log" rc
+  print -r -- "Installing ${(j:, :)verbs} with winetricks. Log: $log"
+  if [[ -t 1 ]]; then
+    "$wt" --unattended "${verbs[@]}" 2>&1 | tee "$log"; rc=${pipestatus[1]}
+  else
+    "$wt" --unattended "${verbs[@]}" >"$log" 2>&1; rc=$?
+  fi
+  WINEPREFIX=$G_PREFIX "$WINESERVER" -w 2>/dev/null
+  if (( rc )); then
+    print -u2 -r -- "winetricks stopped with exit $rc. The end of its log:"
+    tail -12 "$log" | sed 's/^/  /' >&2
+    return 1
+  fi
+  print -r -- "Installed ${(j:, :)verbs}."
+}
+
 cmd_remove() {
   local id=${1:-} yes=0
   [[ -n $id ]] || die "usage: leyline remove <id> [--yes]"
@@ -568,7 +930,7 @@ cmd_show() {
 
 cmd_get() {
   local f k=$2; f=$(game_file "$1") || exit 1
-  case $k in fps_limit|hud|game_mode|msync|server_priority|shader_compiler|microsoft_compiler_dll|dll_overrides|winedebug) k=options.$k ;; esac
+  k=$(opt_key "$k")
   json "$f" "$k" || exit 1
 }
 
@@ -582,7 +944,7 @@ cmd_set() {
 
 cmd_unset() {
   local f k=$2; f=$(game_file "$1") || exit 1
-  case $k in fps_limit|hud|game_mode|msync|server_priority|shader_compiler|microsoft_compiler_dll|dll_overrides|winedebug) k=options.$k ;; esac
+  k=$(opt_key "$k")
   [[ $k != (name|prefix|exe) ]] || die "A game can't go without its $k."
   $PLUTIL -remove "$k" "$f" 2>/dev/null || true
 }
@@ -758,7 +1120,7 @@ crash_hint() {
   if [[ $mod == (libcef|chrome*|browser|libegl|libgles*) && $ins == int3* ]] || [[ $proc == *webview* && $ins == int3* ]]; then
     print -r -- "Chromium, the web browser built into the game, stopped itself with a failed internal check. It's the game's web view (login, payments or news), not Wine. If the game itself kept running, this crash alone may not end it. Clearing the web view's cache folder, C:\\users\\<name>\\AppData\\Local\\CEF, is a safe first thing to try."
   elif [[ $mod == (d3dmetal|libd3dshared|libmetalirconverter|libdxccontainer|winemac|opengl32|win32u|gdi32) ]]; then
-    print -r -- "The crash is in the graphics layer (${1%%+*}). Try the other backend for this game: leyline set <id> backend wined3d."
+    print -r -- "The crash is in the graphics layer (${1%%+*}). Try another backend for this game: leyline set <id> backend dxmt (or dxvk, wined3d)."
   elif [[ $mod == (ntdll|kernel32|kernelbase|ucrtbase|msvcrt) ]]; then
     print -r -- "The crash surfaced in a Windows system library, usually because the program passed it bad data. Look at the lines just before it: leyline errors <id>."
   elif [[ -n $mod ]]; then
@@ -969,12 +1331,16 @@ cmd_run() {
   # The game isn't running (checked above), so whatever is left in its bottle is a previous
   # session's leftovers (services, a stuck winedevice.exe): end them, and start a fresh wineserver.
   end_bottle "$G_PREFIX" "$G_RUNTIME"
+  apply_registry
 
   mkdir -p "$LOG_DIR"
   local log="$LOG_DIR/$id-$(date +%Y%m%d-%H%M%S).log"
   cd "$G_WORKDIR" || die "The game folder for $G_NAME isn't at $G_WORKDIR."
   # Run the x86_64 loader directly (not via arch) so dyld environment variables survive.
-  nohup "$G_RUNTIME/bin/wine" "$G_EXE" "${args[@]}" >"$log" 2>&1 </dev/null &!
+  local -a launch; launch=("$G_EXE")
+  local vd; vd=$(json "$G_FILE" options.virtual_desktop "")
+  [[ $vd == <->x<-> ]] && launch=(explorer "/desktop=Leyline-$id,$vd" "$G_EXE")
+  nohup "$G_RUNTIME/bin/wine" "${launch[@]}" "${args[@]}" >"$log" 2>&1 </dev/null &!
   local wpid=$!
   mark_set "$id" starting "$wpid"
   print -r -- "$log"
@@ -1084,15 +1450,23 @@ cmd_config() {
     [[ -f $cfg ]] || die "Nothing is set up yet. Start with: leyline config runtime <folder>"
     $PLUTIL -convert json -r -o - -- "$cfg"; return
   fi
-  [[ $k == (runtime|gptk) ]] || die "Settings are runtime and gptk, not '$k'."
+  if [[ $k == components ]]; then
+    local c p
+    for c in gptk dxmt dxvk; do
+      if p=$(component $c); then printf "%-5s %s\n" $c "$p"; else printf "%-5s %s\n" $c "not found"; fi
+    done
+    return 0
+  fi
+  [[ $k == (runtime|gptk|dxmt|dxvk) ]] || die "Settings are runtime, gptk, dxmt and dxvk, not '$k'."
   if (( $# == 1 )); then json "$cfg" "$k" || exit 1; return; fi
   if [[ $v == --unset ]]; then $PLUTIL -remove "$k" "$cfg" 2>/dev/null || true; return; fi
   v=${v:a}
-  if [[ $k == runtime ]]; then
-    [[ -x $v/bin/wine ]] || die "$v isn't a Wine runtime: there's no bin/wine in it."
-  else
-    [[ -f $v/external/libd3dshared.dylib ]] || die "$v isn't a Game Porting Toolkit folder: there's no external/libd3dshared.dylib in it."
-  fi
+  case $k in
+    runtime) [[ -x $v/bin/wine ]] || die "$v isn't a Wine runtime: there's no bin/wine in it." ;;
+    gptk) [[ -f $v/external/libd3dshared.dylib ]] || die "$v isn't a Game Porting Toolkit folder: there's no external/libd3dshared.dylib in it." ;;
+    dxmt) component_ok dxmt "$v" || die "$v isn't a DXMT build: it needs x86_64-windows/winemetal.dll and x86_64-unix/winemetal.so." ;;
+    dxvk) component_ok dxvk "$v" || die "$v isn't a DXVK build: it needs x86_64-windows/d3d11.dll." ;;
+  esac
   if [[ ! -f $cfg ]]; then
     mkdir -p "$LEYLINE_HOME"; print -r -- '{"runtime":""}' >"$cfg"
   fi
@@ -1119,9 +1493,20 @@ Prints one setting, like name, backend or fps_limit. Exits 1 if it isn't set." ;
     set)    print -r -- "usage: leyline set <id> <key> <value>
 Changes a setting and checks the value first.
   leyline set foo fps_limit 144      leyline set foo hud on      leyline set foo backend wined3d
-Keys: name, prefix, exe, workdir, processes, backend, rating, steam_appid, art, and the options
-fps_limit, hud, game_mode, msync, server_priority, shader_compiler, microsoft_compiler_dll,
-dll_overrides and winedebug." ;;
+Keys: name, prefix, exe, workdir, processes, backend, rating, steam_appid, art, env.NAME, and these options:
+  backend           d3dmetal (DirectX 11/12 on Metal), dxmt (DirectX 10/11 on Metal),
+                    dxvk (DirectX 9/10/11 on Vulkan) or wined3d (Wine's own, all versions, slower)
+  fps_limit         frame cap, 0 is off            hud              Metal performance overlay, on/off
+  game_mode         macOS Game Mode, on/off        msync            shared-memory sync, on/off (default on)
+  server_priority   wineserver priority, on/off    shader_compiler  leyline or microsoft
+  windows_version   win11 win10 win81 win8 win7 vista winxp64 winxp (what the game is told it runs on)
+  option_as_alt     off, left, right or both: which Option keys act as Alt
+  command_as_ctrl   off, left, right or both: which Command keys act as Ctrl
+  capture_displays  on/off: fullscreen takes the whole display    vsync  on/off: allow vertical sync
+  retina            on/off: full Retina resolution (whole bottle)  dpi    72-480, 96 is 100% (whole bottle)
+  virtual_desktop   a size like 1920x1080: run inside a desktop window of that size, or off
+  microsoft_compiler_dll, dll_overrides, winedebug
+Windows and Mac settings are written into the bottle when the game next starts." ;;
     unset)  print -r -- "usage: leyline unset <id> <key>
 Puts a setting back to its default. A game can't go without its name, prefix or exe." ;;
     env)    print -r -- "usage: leyline env <id> [NAME[=value]...]    leyline env <id> --unset NAME...
@@ -1180,9 +1565,25 @@ Shows the game's folder (the default), its bottle or the log folder in Finder." 
     bottle) print -r -- "usage: leyline bottle new [name|path]    leyline bottle list
 new creates a bottle: a bare name goes in Leyline's Bottles folder, a path is used as it is.
 list shows the bottles in Leyline's Bottles folder and the ones your games use." ;;
-    config) print -r -- "usage: leyline config [runtime|gptk [<folder> | --unset]]
+    config) print -r -- "usage: leyline config [runtime|gptk|dxmt|dxvk [<folder> | --unset]]    leyline config components
 No arguments prints the settings. One key prints it. A folder sets it, after checking it's a Wine runtime
-(bin/wine) or a Game Porting Toolkit folder (external/libd3dshared.dylib)." ;;
+(bin/wine), a Game Porting Toolkit folder (external/libd3dshared.dylib), a DXMT build or a DXVK build.
+Graphics folders that aren't set are taken from CrossOver when it's installed. 'config components'
+shows which folder each graphics layer comes from." ;;
+    install) print -r -- "usage: leyline install <id> <name>...    leyline install --list    leyline install --setup
+One-click installers for what Windows games expect to find. Names from --list install a set of pieces:
+  essentials  Visual C++ 2015-2022, D3DX 9, d3dcompiler_47, core fonts
+  vcrun, directx, dotnet48, fonts, physx, xna, openal
+  mono, gecko Wine's own .NET and web engine, checked against the checksums in Wine's source
+Any other winetricks verb works too. 'leyline install <id>' lists what the bottle has.
+The game must be stopped. Installers use winetricks: 'install --setup' downloads it into Leyline's
+folder (or: brew install winetricks). Many need cabextract: brew install cabextract." ;;
+    drive)  print -r -- "usage: leyline drive <id> [list]    leyline drive <id> add <letter> <folder>    leyline drive <id> remove <letter>
+Windows drive letters for Mac folders, in the game's bottle.
+  leyline drive foo                    list them (C: is the bottle, Z: is the whole Mac)
+  leyline drive foo add D ~/Games      ~/Games shows up as D:
+  leyline drive foo remove D
+Letters D to Y can be added and removed." ;;
     version) print -r -- "usage: leyline version
 Prints the version." ;;
     help)   print -r -- "usage: leyline help [<command>]
@@ -1222,6 +1623,8 @@ case $cmd in
   shell)   (( $# == 1 )) || die "usage: leyline shell <id>"; cmd_shell "$1" ;;
   open)    (( $# >= 1 && $# <= 2 )) || die "usage: leyline open <id> [game|bottle|logs]"; cmd_open "$@" ;;
   bottle)  cmd_bottle "$@" ;;
-  config)  (( $# <= 2 )) || die "usage: leyline config [runtime|gptk [folder]]"; cmd_config "$@" ;;
+  config)  (( $# <= 2 )) || die "usage: leyline config [runtime|gptk|dxmt|dxvk [folder]]"; cmd_config "$@" ;;
+  install) cmd_install "$@" ;;
+  drive)   (( $# >= 1 )) || die "usage: leyline drive <id> [list | add <letter> <folder> | remove <letter>]"; cmd_drive "$@" ;;
   *)       die "Unknown command: $cmd. Run 'leyline help' for the list." ;;
 esac

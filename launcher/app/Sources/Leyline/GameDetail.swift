@@ -10,6 +10,9 @@ struct GameDetailView: View {
     var game: Game
     @State private var confirmRemove = false
     @State private var confirmForce = false
+    @State private var installing: String? = nil
+    @State private var installNote: String? = nil
+    @State private var needsWinetricks = false
 
     var body: some View {
         ScrollView {
@@ -24,8 +27,12 @@ struct GameDetailView: View {
                     VStack(alignment: .leading, spacing: 24) {
                         performance
                         graphics
+                        windows
                     }
-                    about
+                    VStack(alignment: .leading, spacing: 24) {
+                        about
+                        components
+                    }
                 }
                 .padding(.horizontal, 32)
                 .padding(.bottom, 40)
@@ -204,9 +211,11 @@ struct GameDetailView: View {
 
     private var graphics: some View {
         SettingsGroup(title: "Graphics") {
-            SettingsRow(title: "Backend", detail: "D3DMetal comes from Apple's Game Porting Toolkit, which you import yourself.") {
+            SettingsRow(title: "Backend", detail: "D3DMetal for DirectX 11 and 12. DXMT and DXVK are other fast routes, DXVK also for DirectX 9. wined3d runs everything, slower.") {
                 Picker("", selection: binding(\.backend)) {
                     Text("D3DMetal").tag("d3dmetal")
+                    Text("DXMT").tag("dxmt")
+                    Text("DXVK").tag("dxvk")
                     Text("wined3d").tag("wined3d")
                 }
                 .labelsHidden().fixedSize()
@@ -229,6 +238,118 @@ struct GameDetailView: View {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private var windows: some View {
+        SettingsGroup(title: "Windows") {
+            SettingsRow(title: "Windows version", detail: "The version the game is told it runs on. Applies from its next start.") {
+                Picker("", selection: binding(\.options.windows_version)) {
+                    Text("Default").tag(String?.none)
+                    Text("Windows 11").tag("win11" as String?)
+                    Text("Windows 10").tag("win10" as String?)
+                    Text("Windows 8.1").tag("win81" as String?)
+                    Text("Windows 7").tag("win7" as String?)
+                    Text("Windows XP").tag("winxp" as String?)
+                }
+                .labelsHidden().fixedSize()
+            }
+            SettingsRow(title: "Option key", detail: "Games that use Alt get it from Option.") {
+                Picker("", selection: binding(\.options.option_as_alt)) {
+                    Text("Stays Option").tag(String?.none)
+                    Text("Left is Alt").tag("left" as String?)
+                    Text("Both are Alt").tag("both" as String?)
+                }
+                .labelsHidden().fixedSize()
+            }
+            SettingsRow(title: "Command key", detail: "Games that use Ctrl get it from Command.") {
+                Picker("", selection: binding(\.options.command_as_ctrl)) {
+                    Text("Stays Command").tag(String?.none)
+                    Text("Left is Ctrl").tag("left" as String?)
+                    Text("Both are Ctrl").tag("both" as String?)
+                }
+                .labelsHidden().fixedSize()
+            }
+            SettingsRow(title: "Retina resolution", detail: "Full resolution on Retina displays, for every game in this bottle.") {
+                Toggle("", isOn: Binding(
+                    get: { (library.games.first { $0.id == game.id } ?? game).options.retina ?? false },
+                    set: { v in library.update(game.id) { $0.options.retina = v } }))
+                    .labelsHidden().toggleStyle(.switch)
+            }
+            SettingsRow(title: "Virtual desktop", detail: "Runs the game inside a window of this size. For games that fight with fullscreen.") {
+                Picker("", selection: binding(\.options.virtual_desktop)) {
+                    Text("Off").tag(String?.none)
+                    ForEach(Self.desktopSizes, id: \.self) { Text($0.replacingOccurrences(of: "x", with: " × ")).tag($0 as String?) }
+                    if let v = game.options.virtual_desktop, v != "off", !Self.desktopSizes.contains(v) {
+                        Text(v).tag(v as String?)
+                    }
+                }
+                .labelsHidden().fixedSize()
+            }
+        }
+    }
+
+    private static let desktopSizes = ["1280x720", "1600x900", "1920x1080", "2560x1440"]
+
+    /// One-click installers, run through `leyline install`.
+    private static let componentList: [(id: String, title: String, detail: String)] = [
+        ("essentials", "Essentials", "Visual C++, DirectX 9 helpers, the shader compiler and core fonts. Start here."),
+        ("vcrun", "Visual C++", "The 2015–2022 runtime most games are built against."),
+        ("directx", "DirectX helpers", "D3DX 9, 10 and 11, the shader compilers and XACT audio."),
+        ("fonts", "Core fonts", "Arial, Times New Roman, Verdana and the rest."),
+        ("mono", "Wine Mono", "Wine's own .NET, for .NET launchers and tools."),
+        ("dotnet48", ".NET Framework 4.8", "Microsoft's .NET, for programs Wine Mono can't run. Large and slow to install."),
+    ]
+
+    private var components: some View {
+        let stopped = library.state(game) == .stopped
+        return SettingsGroup(title: "Components") {
+            ForEach(Self.componentList, id: \.id) { c in
+                SettingsRow(title: c.title, detail: c.detail) {
+                    if installing == c.id {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Install") { install(c.id) }
+                            .disabled(installing != nil || !stopped)
+                    }
+                }
+            }
+            if needsWinetricks {
+                SettingsRow(title: "winetricks", detail: "The installers run on winetricks. Leyline downloads it from its GitHub project.") {
+                    if installing == "--setup" {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Get winetricks") { install("--setup") }.disabled(installing != nil)
+                    }
+                }
+            }
+            if let note = installNote {
+                Text(note).font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .textSelection(.enabled)
+            } else if !stopped {
+                Text("Quit the game to install components.").font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+            }
+        }
+    }
+
+    private func install(_ what: String) {
+        installing = what
+        installNote = nil
+        let args = what == "--setup" ? ["install", "--setup"] : ["install", game.id, what]
+        Task {
+            let r = await runCLI(args)
+            installing = nil
+            if r.status == 0 {
+                if what == "--setup" { needsWinetricks = false }
+                installNote = r.stdout.split(separator: "\n").last.map(String.init) ?? "Done."
+            } else {
+                needsWinetricks = r.stderr.contains("install --setup")
+                installNote = r.stderr.split(separator: "\n").prefix(4).joined(separator: "\n")
             }
         }
     }

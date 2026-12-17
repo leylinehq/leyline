@@ -8,6 +8,7 @@ zmodload zsh/datetime
 CLI=${0:A:h:h}/cli/leyline
 T=$(mktemp -d)
 export LEYLINE_HOME=$T LEYLINE_LOG_DIR=$T/logs
+export LEYLINE_CX_SUPPORT=$T/no-crossover          # never pick up this Mac's own CrossOver
 mkdir -p $T/games $T/logs
 print -r -- '{"name":"Spaced","prefix":"/nowhere","exe":"C:\\Program Files (x86)\\Zz Fake Game\\ZzFakeGameQ.exe"}' > $T/games/spaced.json
 touch $T/logs/spaced-20261214-010101.log $T/logs/spaced-2-20261215-000000.log
@@ -100,9 +101,96 @@ check "a dead launch leaves nothing but stopped" stopped "$($CLI status spaced)"
 check "and its marker is cleared" 1 "$([[ -e $T/state/spaced ]]; print $?)"
 $CLI wait spaced active --timeout 2 >/dev/null 2>&1; check "wait active on a stopped game fails" 1 $?
 $CLI wait spaced stopped --timeout 2; check "wait stopped returns at once when it's stopped" 0 $?
+# --- graphics layers, Windows settings, drives, installers -------------------------------------
+check "config components says when nothing is found" $'gptk  not found\ndxmt  not found\ndxvk  not found' "$($CLI config components)"
+$CLI set zz-game backend dxvk; check "set accepts dxvk" dxvk "$($CLI get zz-game backend)"
+$CLI run zz-game >/dev/null 2>&1; check "run refuses a graphics layer that isn't there" 1 $?
+DV=$T/dxvk; mkdir -p $DV/x86_64-windows; touch $DV/x86_64-windows/d3d11.dll
+$CLI config dxvk $T >/dev/null 2>&1; check "config refuses a folder that isn't DXVK" 1 $?
+$CLI config dxvk $DV; check "config components shows a configured layer" "dxvk  ${DV:a}" "$($CLI config components | grep '^dxvk')"
+check "dxvk is searched before Wine's own DLLs" "${DV:a}" "$($CLI exec zz-game sh -c 'echo $LEYLINE_DLLPATH')"
+DM=$T/dxmt; mkdir -p $DM/x86_64-windows $DM/i386-windows $DM/x86_64-unix $B/drive_c/windows/system32 $B/drive_c/windows/syswow64
+print x64 > $DM/x86_64-windows/winemetal.dll; print x86 > $DM/i386-windows/winemetal.dll; touch $DM/x86_64-unix/winemetal.so
+$CLI config dxmt $T >/dev/null 2>&1; check "config refuses a folder that isn't DXMT" 1 $?
+$CLI config dxmt $DM; $CLI set zz-game backend dxmt
+check "dxmt runs from Leyline's component folder" "$T/components/dxmt" "$($CLI exec zz-game sh -c 'echo $LEYLINE_DLLPATH')"
+check "the component folder links DXMT's DLLs" "${DM:a}/x86_64-windows" "$(readlink $T/components/dxmt/x86_64-windows)"
+check "...and puts this runtime's ntdll.so beside winemetal.so" "${RT:a}/lib/wine/x86_64-unix/ntdll.so" "$(readlink $T/components/dxmt/x86_64-unix/ntdll.so)"
+check "dxmt gives the bottle a winemetal.dll" x64 "$(<$B/drive_c/windows/system32/winemetal.dll)"
+check "...and a 32-bit one" x86 "$(<$B/drive_c/windows/syswow64/winemetal.dll)"
+$CLI set zz-game backend wined3d
+
+ovr() { $CLI exec zz-game sh -c 'echo $WINEDLLOVERRIDES' | cut -d';' -f1 }
+check "without Mono or Gecko, Wine isn't asked to fetch them" "mscoree,mshtml=" "$(ovr)"
+mkdir -p $B/drive_c/windows/mono; check "with Mono in the bottle, .NET is left on" "mshtml=" "$(ovr)"
+mkdir -p $B/drive_c/windows/system32/gecko/plugin; check "Wine's empty gecko/plugin folder doesn't count as Gecko" "mshtml=" "$(ovr)"
+check "...and isn't listed as installed" 0 "$($CLI install zz-game | grep -c gecko)"
+mkdir -p $B/drive_c/windows/system32/gecko/2.47.4; check "with Gecko too, nothing is turned off" "d3dcompiler_47,d3dcompiler_43=b" "$(ovr)"
+check "...and it's listed with its version" 1 "$($CLI install zz-game | grep -c '^  gecko 2.47.4$')"
+rmdir $B/drive_c/windows/mono $B/drive_c/windows/system32/gecko/plugin $B/drive_c/windows/system32/gecko/2.47.4 $B/drive_c/windows/system32/gecko
+
+$CLI set zz-game windows_version win95 >/dev/null 2>&1; check "windows_version refuses an unknown version" 1 $?
+$CLI set zz-game option_as_alt sideways >/dev/null 2>&1; check "option_as_alt refuses an unknown side" 1 $?
+$CLI set zz-game dpi 50 >/dev/null 2>&1; check "dpi refuses a value out of range" 1 $?
+$CLI set zz-game virtual_desktop huge >/dev/null 2>&1; check "virtual_desktop needs a size" 1 $?
+$CLI set zz-game windows_version win10; $CLI set zz-game option_as_alt both; $CLI set zz-game retina on; $CLI set zz-game dpi 144
+check "get reads a new option without the options. prefix" win10 "$(${CLI} get zz-game windows_version)"
+print -r -- '#!/bin/sh
+if [ "$1" = reg ] && [ "$2" = import ]; then cp "$WINEPREFIX/drive_c/windows/temp/$(echo "$3" | sed "s/.*\\\\//")" "$WINEPREFIX/last.reg"; fi
+echo "wine:$WINEPREFIX:$PWD:$*"' > $RT/bin/wine
+$CLI run zz-game >/dev/null 2>&1; sleep 0.3
+reg=$(<$B/last.reg)
+check "run writes the Windows version for the game's program" 1 "$(print -r -- "$reg" | grep -c '^"Version"="win10"$')"
+check "...under the program's own key" 1 "$(print -r -- "$reg" | grep -cF '[HKEY_CURRENT_USER\Software\Wine\AppDefaults\Zz.exe]')"
+check "...both Option keys as Alt" 2 "$(print -r -- "$reg" | grep -cE '^"(Left|Right)OptionIsAlt"="y"$')"
+check "...Retina for the bottle" 1 "$(print -r -- "$reg" | grep -c '^"RetinaMode"="y"$')"
+check "...and the DPI as a number" 1 "$(print -r -- "$reg" | grep -c '^"LogPixels"=dword:00000090$')"
+check "run cleans up its .reg file" "" "$(ls $B/drive_c/windows/temp | grep leyline)"
+rm -f $B/last.reg; $CLI run zz-game >/dev/null 2>&1; sleep 0.3
+[[ -e $B/last.reg ]]; check "run doesn't rewrite the registry when nothing changed" 1 $?
+$CLI unset zz-game windows_version; $CLI run zz-game >/dev/null 2>&1; sleep 0.3
+check "unsetting a setting removes its value" 1 "$(grep -c '^"Version"=-$' $B/last.reg)"
+$CLI unset zz-game option_as_alt; $CLI unset zz-game retina; $CLI unset zz-game dpi
+$CLI set zz-game virtual_desktop 1920x1080
+log=$($CLI run zz-game 2>/dev/null); sleep 0.3
+check "virtual_desktop starts the game inside a desktop of that size" 1 "$(grep -cF 'explorer /desktop=Leyline-zz-game,1920x1080 C:\Program Files (x86)\Zz Game\Zz.exe' $log)"
+$CLI set zz-game virtual_desktop off; $CLI run zz-game >/dev/null 2>&1
+
+mkdir -p $B/dosdevices; ln -s ../drive_c $B/dosdevices/c:
+check "drive lists the bottle's drives" "C:  ../drive_c" "$($CLI drive zz-game)"
+check "drive add maps a Mac folder" "E: is ${loose:a}. Programs see it from their next start." "$($CLI drive zz-game add e $loose)"
+check "...as a link in the bottle" "${loose:a}" "$(readlink $B/dosdevices/e:)"
+$CLI drive zz-game add c $loose >/dev/null 2>&1; check "drive refuses to replace C:" 1 $?
+$CLI drive zz-game add E $loose >/dev/null 2>&1; check "drive refuses a letter that's taken" 1 $?
+$CLI drive zz-game add f $T/nofolder >/dev/null 2>&1; check "drive refuses a missing folder" 1 $?
+$CLI drive zz-game remove E >/dev/null; [[ -L $B/dosdevices/e: ]]; check "drive remove unmaps it" 1 $?
+$CLI drive zz-game remove E >/dev/null 2>&1; check "drive remove of a letter that isn't there fails" 1 $?
+
+check "install --list names the one-click sets" 1 "$($CLI install --list | grep -c '^  essentials ')"
+check "install with no names shows what the bottle has" "In $($CLI get zz-game name)'s bottle:"$'\n'"  nothing from Leyline's installers or winetricks yet" "$($CLI install zz-game)"
+out=$(PATH=/usr/bin:/bin $CLI install zz-game vcrun 2>&1); check "install without winetricks says how to get it" 1 "$(print -r -- "$out" | grep -c 'install --setup')"
+mkdir -p $T/fakebin; print -r -- '#!/bin/sh
+echo "winetricks $*"; echo "WINE=$WINE OVR=${WINEDLLOVERRIDES:-none}"' > $T/fakebin/winetricks; chmod +x $T/fakebin/winetricks
+out=$(PATH=$T/fakebin:$PATH $CLI install zz-game essentials directx d3dx9_43 2>/dev/null)
+check "install expands the sets, each verb once" "Installed vcrun2022, d3dx9, d3dcompiler_47, corefonts, d3dx10_43, d3dx11_43, d3dcompiler_43, xact, xact_x64, d3dx9_43." "$(print -r -- "$out" | tail -1)"
+ilog=$(ls -t $T/logs/zz-game-install-*.log | head -1)
+check "install runs winetricks unattended with Leyline's wine" "winetricks --unattended vcrun2022 d3dx9 d3dcompiler_47 corefonts d3dx10_43 d3dx11_43 d3dcompiler_43 xact xact_x64 d3dx9_43" "$(sed -n 1p $ilog)"
+check "...without Leyline's DLL overrides in the way" "WINE=${RT:a}/bin/wine OVR=none" "$(sed -n 2p $ilog)"
+PATH=$T/fakebin:$PATH $CLI install zz-game 'Bad Name' >/dev/null 2>&1; check "install refuses a name that isn't one" 1 $?
+print vcrun2022 > $B/winetricks.log; check "install lists what winetricks put in the bottle" 1 "$($CLI install zz-game | grep -c '^  vcrun2022$')"
+mkdir -p $RT/lib/wine/x86_64-windows; print 'mono 10.4.1' > $RT/lib/wine/x86_64-windows/appwiz.cpl; mkdir -p $B/drive_c/windows/mono
+check "install mono skips a bottle that has it" "Wine Mono 10.4.1 is already in the bottle." "$($CLI install zz-game mono 2>&1)"
+rmdir $B/drive_c/windows/mono
+p=$(sleep_as 'C:\Program Files (x86)\Zz Game\Zz.exe'); sleep 0.3
+PATH=$T/fakebin:$PATH $CLI install zz-game vcrun >/dev/null 2>&1; check "install refuses while the game runs" 1 $?
+kill $p 2>/dev/null; wait $p 2>/dev/null
+print -r -- '#!/bin/sh
+echo "wine:$WINEPREFIX:$PWD:$*"' > $RT/bin/wine
+$CLI unset zz-game backend
+
 # --- help --------------------------------------------------------------------------------------
 helptext=$($CLI help)
-for c in list add remove show get set unset edit env run status watch wait stop logs errors report crash wine exec shell open bottle config version help; do
+for c in list add remove show get set unset edit env install drive run status watch wait stop logs errors report crash wine exec shell open bottle config version help; do
   [[ $helptext == *$'\n'"  ${c} "* ]]; check "help lists $c" 0 $?
   $CLI help $c >/dev/null 2>&1;    check "help $c has details" 0 $?
 done

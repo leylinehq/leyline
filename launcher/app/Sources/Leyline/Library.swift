@@ -123,7 +123,8 @@ final class Library {
         let mine = try JSONSerialization.jsonObject(with: Self.encoder.encode(g)) as? [String: Any] ?? [:]
         let gameKeys = ["name", "prefix", "exe", "workdir", "processes", "backend", "rating", "art", "steam_appid", "last_played"]
         let optionKeys = ["fps_limit", "hud", "game_mode", "msync", "server_priority", "shader_compiler",
-                          "microsoft_compiler_dll", "dll_overrides", "winedebug"]
+                          "microsoft_compiler_dll", "dll_overrides", "winedebug",
+                          "windows_version", "option_as_alt", "command_as_ctrl", "retina", "virtual_desktop"]
         for k in gameKeys { merged[k] = mine[k] }                      // nil removes a cleared field
         var options = merged["options"] as? [String: Any] ?? [:]
         let myOptions = mine["options"] as? [String: Any] ?? [:]

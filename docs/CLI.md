@@ -25,12 +25,13 @@ ln -s ~/Applications/Leyline.app/Contents/Resources/leyline ~/.local/bin/leyline
 ```bash
 leyline config runtime ~/path/to/leyline-runtime     # the folder with bin/wine
 leyline config gptk ~/path/to/game-porting-toolkit   # optional, for D3DMetal
+leyline config components                            # where each graphics layer comes from
 leyline bottle new                                   # a Windows C: drive, at ~/Library/Application Support/Leyline/Bottles/default
 ```
 
 | Command | What it does |
 |---|---|
-| `config` | Prints the settings. `config <key>` prints one; `config <key> <folder>` sets it; `config <key> --unset` clears it. Keys are `runtime` and `gptk`. Both are checked before they're saved. |
+| `config` | Prints the settings. `config <key>` prints one; `config <key> <folder>` sets it; `config <key> --unset` clears it. Keys are `runtime`, `gptk`, `dxmt` and `dxvk`, each checked before it's saved. A graphics folder that isn't set is taken from CrossOver when it's installed. `config components` shows where each one comes from. |
 | `bottle new [name\|path]` | Creates a bottle. A bare name goes in Leyline's `Bottles` folder; a path is used as it is. |
 | `bottle list` | The bottles Leyline knows about: the ones in its `Bottles` folder and the ones your games use. |
 
@@ -55,7 +56,7 @@ leyline add Foo.exe --set fps_limit=120 --rating playable --run
 | `--prefix <bottle>` | The bottle to use. |
 | `--workdir <folder>` | The folder to start in. |
 | `--processes <list>` | Comma-separated program names that show it's running. |
-| `--backend <name>` | `d3dmetal` (default) or `wined3d`. |
+| `--backend <name>` | `d3dmetal` (default), `dxmt`, `dxvk` or `wined3d`. See [Graphics layers](#graphics-layers). |
 | `--rating <name>` | `flawless`, `playable`, `tweaks`, `broken` or `untested`. |
 | `--steam-appid <n>` | Used for artwork. |
 | `--set <key=value>` | Any [setting](GAME-CONFIG.md). Repeat it. |
@@ -88,6 +89,65 @@ leyline add Foo.exe --env WINE_D3D11=on # or when adding
 ```
 
 `leyline set foo env.NAME value` and `leyline get foo env.NAME` work too. They apply to `run`, `wine`, `exec` and `shell`. Names are letters, digits and `_`. `WINEPREFIX` can't be set here: it's the game's bottle, which `leyline set <id> prefix` changes.
+
+### Graphics layers
+
+`leyline set <id> backend <name>` picks how a game's DirectX reaches the GPU.
+
+| Backend | DirectX | Runs on | Comes from |
+|---|---|---|---|
+| `d3dmetal` | 11, 12 | Metal | Apple's Game Porting Toolkit (`config gptk`) |
+| `dxmt` | 10, 11 | Metal | a DXMT build (`config dxmt`) |
+| `dxvk` | 9, 10, 11 | Vulkan, through MoltenVK | a DXVK build (`config dxvk`) |
+| `wined3d` | all | OpenGL or Vulkan | Wine itself; nothing extra, slower |
+
+Leyline doesn't ship D3DMetal, DXMT or DXVK. Point it at your own copies, or let it use the ones in an installed CrossOver. For DXMT it keeps a small folder of links in `~/Library/Application Support/Leyline/components/dxmt`, so DXMT joins Leyline's Wine, and puts `winemetal.dll` in the game's bottle.
+
+### Windows and Mac settings
+
+| Setting | Values | What it does |
+|---|---|---|
+| `windows_version` | `win11` `win10` `win81` `win8` `win7` `vista` `winxp64` `winxp` | The Windows version the game is told it runs on. |
+| `option_as_alt` | `off` `left` `right` `both` | Which Option keys act as Alt. |
+| `command_as_ctrl` | `off` `left` `right` `both` | Which Command keys act as Ctrl. |
+| `capture_displays` | `on` `off` | Fullscreen takes over the whole display. |
+| `vsync` | `on` `off` | Whether the game may use vertical sync. |
+| `retina` | `on` `off` | Full Retina resolution. Applies to the whole bottle. |
+| `dpi` | `72`–`480` | Screen DPI; `96` is Windows' 100%. Applies to the whole bottle. |
+| `virtual_desktop` | `1920x1080` or `off` | Runs the game inside a desktop window of that size. |
+| `msync` | `on` `off` | Keeps thread synchronisation in shared memory (on by default). |
+
+They go into the bottle's registry the next time the game starts, and only when they changed. The per-game ones are kept under the game's own program names, so games sharing a bottle keep their own. Unsetting one removes its value again. Values Leyline never set are left alone. For anything else, `leyline wine <id> regedit` or `leyline wine <id> reg add …`.
+
+### Drives
+
+```bash
+leyline drive foo                  # C: is the bottle, Z: is the whole Mac
+leyline drive foo add D ~/Games    # ~/Games shows up as D:
+leyline drive foo remove D
+```
+
+### Installers
+
+```bash
+leyline install --list             # the one-click sets
+leyline install foo essentials     # Visual C++, D3DX 9, d3dcompiler_47, core fonts
+leyline install foo directx fonts vcrun2019
+leyline install foo                # what the bottle has
+```
+
+| Name | Installs |
+|---|---|
+| `essentials` | `vcrun2022`, `d3dx9`, `d3dcompiler_47`, `corefonts`: what most games need |
+| `vcrun` | Visual C++ 2015–2022 |
+| `directx` | D3DX 9/10/11, `d3dcompiler_43` and `_47`, XACT |
+| `dotnet48` | .NET Framework 4.8 |
+| `fonts` `physx` `xna` `openal` | core fonts, PhysX, XNA 4.0, OpenAL |
+| `mono` `gecko` | Wine Mono and Wine Gecko, the versions Leyline's Wine expects, checked against the SHA-256 in Wine's source |
+
+Any other [winetricks](https://github.com/Winetricks/winetricks) verb works as itself. The game must be stopped. Installers run on winetricks: `leyline install --setup` downloads it into Leyline's folder, or use `brew install winetricks`. DirectX, fonts and some others also need `brew install cabextract`.
+
+When a bottle has Wine Mono or Wine Gecko, Leyline stops turning off `mscoree` or `mshtml` for it, so .NET programs and built-in web pages work.
 
 ## Run
 
@@ -215,6 +275,7 @@ These don't stop you running things while the game is up, so `regedit` works mid
 |---|---|
 | `LEYLINE_HOME` | Where games and settings live. Default `~/Library/Application Support/Leyline`. |
 | `LEYLINE_LOG_DIR` | Where logs go. Default `~/Library/Logs/Leyline`. |
+| `LEYLINE_CX_SUPPORT` | `:`-separated CrossOver support folders to look in for graphics layers. Default: CrossOver in `/Applications` and `~/Applications`. |
 
 ## Exit codes
 

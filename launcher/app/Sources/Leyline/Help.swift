@@ -82,8 +82,10 @@ enum HelpContent {
                   lead: "How the game's graphics reach your Mac's GPU.",
                   blocks: [
             .items([
-                ("D3DMetal", "The fastest option for most modern games. Needs the imported Game Porting Toolkit."),
-                ("wined3d", "Wine's own translation. Needs nothing extra, but is slower."),
+                ("D3DMetal", "The fastest option for most modern games, DirectX 11 and 12. Needs the imported Game Porting Toolkit."),
+                ("DXMT", "DirectX 10 and 11 straight to Metal. Try it when a game misbehaves on D3DMetal."),
+                ("DXVK", "DirectX 9, 10 and 11 through Vulkan. The fast choice for older DirectX 9 games."),
+                ("wined3d", "Wine's own translation. Works with every DirectX version and needs nothing extra, but is slower."),
                 ("Shader compiler: Leyline", "Leyline's own compiler. The default."),
                 ("Shader compiler: Microsoft", "Uses the `D3DCompiler_47.dll` the game ships with. Choose that file when you select it."),
             ]),

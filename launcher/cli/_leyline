@@ -27,14 +27,16 @@ _leyline() {
     'shell:open a shell in a game'"'"'s bottle'
     'open:show a game'"'"'s folder in Finder'
     'bottle:create or list bottles'
-    'config:the Wine runtime and Game Porting Toolkit'
+    'config:the Wine runtime and graphics layers'
+    'install:one-click installers for a game'"'"'s bottle'
+    'drive:Windows drive letters for Mac folders'
     'help:show the commands'
   )
   if (( CURRENT == 2 )); then _describe -t commands 'leyline command' cmds; return; fi
   local sub=$words[2]
   case $sub in
     add)
-      if [[ $words[CURRENT-1] == --backend ]]; then _values backend d3dmetal wined3d
+      if [[ $words[CURRENT-1] == --backend ]]; then _values backend d3dmetal dxmt dxvk wined3d
       elif [[ $words[CURRENT-1] == --rating ]]; then _values rating flawless playable tweaks broken untested
       elif [[ $words[CURRENT-1] == --prefix || $words[CURRENT-1] == --workdir ]]; then _files -/
       elif [[ $words[CURRENT] == -* ]]; then
@@ -42,8 +44,11 @@ _leyline() {
       else _files; fi ;;
     bottle) (( CURRENT == 3 )) && _values 'bottle command' new list ;;
     config)
-      if (( CURRENT == 3 )); then _values setting runtime gptk; else _files -/; fi ;;
+      if (( CURRENT == 3 )); then _values setting runtime gptk dxmt dxvk components; else _files -/; fi ;;
     crash) if [[ $words[CURRENT] == -* ]]; then _values option --clipboard; else _files; fi ;;
+    install) if [[ $words[CURRENT] == -* ]]; then _values option --list --setup
+             elif (( CURRENT == 3 )); then games=(${(f)"$(command leyline list 2>/dev/null | cut -f1)"}); _describe -t games game games
+             else _values component essentials vcrun directx dotnet48 fonts physx xna openal mono gecko; fi ;;
     help) (( CURRENT == 3 )) && _describe -t commands 'leyline command' cmds ;;
     list|version) ;;
     *)
@@ -64,7 +69,9 @@ _leyline() {
           open) _values place game bottle logs ;;
           set|get|unset)
             _values setting name prefix exe workdir processes backend rating steam_appid \
-              fps_limit hud game_mode msync server_priority shader_compiler microsoft_compiler_dll dll_overrides winedebug ;;
+              fps_limit hud game_mode msync server_priority shader_compiler microsoft_compiler_dll dll_overrides winedebug \
+              windows_version option_as_alt command_as_ctrl capture_displays vsync retina dpi virtual_desktop ;;
+          drive) if (( CURRENT == 4 )); then _values action list add remove; elif [[ $words[4] == add && CURRENT == 6 ]]; then _files -/; fi ;;
           env) _values option --unset ;;
           wine|exec) _normal ;;
         esac

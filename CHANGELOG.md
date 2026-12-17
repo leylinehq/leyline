@@ -4,6 +4,18 @@ All notable changes to Leyline. This project follows [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+
+- **Two more graphics layers: DXMT and DXVK.** `leyline set <id> backend dxmt` runs DirectX 10 and 11 straight on Metal. `backend dxvk` runs DirectX 9, 10 and 11 through Vulkan, and gives DirectX 9 games a fast route. Leyline uses your own copies (`leyline config dxmt|dxvk <folder>`) or the ones in an installed CrossOver; `leyline config components` shows which.
+- **One-click installers.** `leyline install <id> essentials` (or `vcrun`, `directx`, `dotnet48`, `fonts`, `physx`, `xna`, `openal`, `mono`, `gecko`, or any winetricks verb), and an Install button for each in the app's new Components section. Wine Mono and Wine Gecko are checked against the checksums in Wine's source.
+- **Windows and Mac settings per game:** Windows version, Option as Alt, Command as Ctrl, Retina resolution, DPI, vertical sync, full-display fullscreen and a virtual desktop. In the app's new Windows section, or with `leyline set`. They're written into the bottle when the game starts, and removed again when unset.
+- **Drive letters for Mac folders:** `leyline drive <id> add D ~/Games`.
+
+### Changed
+
+- A bottle with Wine Mono or Wine Gecko in it keeps .NET and built-in web pages turned on.
+- `leyline get` and `leyline unset` know every option `set` does.
+
 ## [0.2.1]: crash reports and environment variables
 
 ### Added

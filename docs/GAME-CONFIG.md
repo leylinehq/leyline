@@ -46,7 +46,7 @@ Everything Leyline knows is plain JSON in `~/Library/Application Support/Leyline
 | `exe` | The Windows path of the program to start. |
 | `workdir` | Optional. The folder to start it in. Defaults to the bottle's `drive_c`. |
 | `processes` | Comma-separated program names Leyline looks for to tell the game is running. An entry may include a folder, like `bloodstrike\launcher.exe`, to tell apart generic names. Defaults to `exe`'s file name. The first one gets Game Mode. |
-| `backend` | `d3dmetal` (default) or `wined3d`. |
+| `backend` | `d3dmetal` (default), `dxmt`, `dxvk` or `wined3d`. |
 | `rating` | `flawless`, `playable`, `tweaks`, `broken` or `untested`. |
 | `steam_appid` | Optional. Used only to fetch artwork. |
 | `env` | Optional. Environment variables for this game, as an object of strings: `{"WINEESYNC": "1"}`. They're set before the game starts and win over Leyline's own. `WINEPREFIX` is ignored. |
@@ -67,3 +67,13 @@ Booleans accept `true`/`false`, `1`/`0`, or `"yes"`/`"on"`. A missing option tak
 | `microsoft_compiler_dll` | none | Path to the game's `D3DCompiler_47.dll`. Required when `shader_compiler` is `"microsoft"`. |
 | `dll_overrides` | none | Extra `WINEDLLOVERRIDES` entries, for example `dxgi=n`. |
 | `winedebug` | `fixme-all` | The `WINEDEBUG` channel list. |
+| `windows_version` | Wine's | `win11`, `win10`, `win81`, `win8`, `win7`, `vista`, `winxp64` or `winxp`. |
+| `option_as_alt` | none | `off`, `left`, `right` or `both`: Option keys that act as Alt. |
+| `command_as_ctrl` | none | `off`, `left`, `right` or `both`: Command keys that act as Ctrl. |
+| `capture_displays` | none | Fullscreen takes over the whole display. |
+| `vsync` | none | Whether the game may use vertical sync. |
+| `retina` | none | Full Retina resolution, for the whole bottle. |
+| `dpi` | none | Screen DPI from 72 to 480, for the whole bottle. |
+| `virtual_desktop` | none | `"1920x1080"`: run inside a desktop window of that size. `"off"` or missing: don't. |
+
+The Windows and Mac settings (`windows_version` to `dpi`) are written into the bottle's registry when the game starts. Leyline remembers what it wrote in `<bottle>/.leyline/registry-<id>`, so a setting you remove is removed from the registry too.

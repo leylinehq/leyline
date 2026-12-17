@@ -13,6 +13,12 @@ struct GameOptions: Codable, Equatable {
     var microsoft_compiler_dll: String? = nil
     var dll_overrides: String? = nil
     var winedebug: String? = nil
+    // Windows and Mac settings. nil leaves Wine's default; the CLI writes them into the bottle at launch.
+    var windows_version: String? = nil      // win11, win10, win81, win8, win7, vista, winxp64, winxp
+    var option_as_alt: String? = nil        // off, left, right, both
+    var command_as_ctrl: String? = nil      // off, left, right, both
+    var retina: Bool? = nil                 // whole bottle
+    var virtual_desktop: String? = nil      // "1920x1080", or nil / "off"
 
     init() {}
 
@@ -34,6 +40,11 @@ struct GameOptions: Codable, Equatable {
         microsoft_compiler_dll = try? c.decode(String.self, forKey: .microsoft_compiler_dll)
         dll_overrides = try? c.decode(String.self, forKey: .dll_overrides)
         winedebug = try? c.decode(String.self, forKey: .winedebug)
+        windows_version = try? c.decode(String.self, forKey: .windows_version)
+        option_as_alt = try? c.decode(String.self, forKey: .option_as_alt)
+        command_as_ctrl = try? c.decode(String.self, forKey: .command_as_ctrl)
+        retina = c.contains(.retina) ? flag(.retina, false) : nil
+        virtual_desktop = (try? c.decode(String.self, forKey: .virtual_desktop)).flatMap { $0 == "off" ? nil : $0 }
     }
 }
 
