@@ -1,0 +1,47 @@
+From 41e22f6bb69519bda43f1a110afe87325a27d674 Mon Sep 17 00:00:00 2001
+From: Leyline <leyline@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 17:44:20 +0000
+Subject: [PATCH] Build with mingw-w64 12 and later
+
+mingw-w64 12 added D3DDEVINFO_RESOURCEMANAGER (d3d9types.h) and the
+ID3D10StateBlock UUID (d3d10effect.h), which DXVK 1.10 declares itself
+for older mingw headers. Declare them only for mingw-w64 before 12.
+---
+ src/d3d10/d3d10_interfaces.h | 3 ++-
+ src/d3d9/d3d9_include.h      | 3 +++
+ 2 files changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/d3d10/d3d10_interfaces.h b/src/d3d10/d3d10_interfaces.h
+index aa028ab..e836769 100644
+--- a/src/d3d10/d3d10_interfaces.h
++++ b/src/d3d10/d3d10_interfaces.h
+@@ -4,6 +4,7 @@
+ 
+ #ifdef _MSC_VER
+ struct __declspec(uuid("0803425a-57f5-4dd6-9465-a87570834a08")) ID3D10StateBlock;
+-#else
++#elif !defined(__MINGW64_VERSION_MAJOR) || __MINGW64_VERSION_MAJOR < 12
++// mingw-w64 12 and later declare it in d3d10effect.h.
+ __CRT_UUID_DECL(ID3D10StateBlock, 0x0803425a,0x57f5,0x4dd6,0x94,0x65,0xa8,0x75,0x70,0x83,0x4a,0x08);
+ #endif
+diff --git a/src/d3d9/d3d9_include.h b/src/d3d9/d3d9_include.h
+index 8762265..84c5c54 100644
+--- a/src/d3d9/d3d9_include.h
++++ b/src/d3d9/d3d9_include.h
+@@ -79,10 +79,13 @@
+ 
+ // MinGW headers are broken. Who'dve guessed?
+ #ifndef _MSC_VER
++// mingw-w64 12 and later define it themselves.
++#if !defined(__MINGW64_VERSION_MAJOR) || __MINGW64_VERSION_MAJOR < 12
+ typedef struct _D3DDEVINFO_RESOURCEMANAGER
+ {
+   char dummy;
+ } D3DDEVINFO_RESOURCEMANAGER, * LPD3DDEVINFO_RESOURCEMANAGER;
++#endif
+ 
+ #ifndef __WINE__
+ extern "C" WINUSERAPI WINBOOL WINAPI SetProcessDPIAware(VOID);
+-- 
+2.54.0
+

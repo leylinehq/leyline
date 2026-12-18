@@ -75,10 +75,44 @@ This is the configuration we build and test with. Expect it to take a while.
 
 Then follow [INSTALL.md](INSTALL.md) from "Point Leyline at your runtime".
 
+## Components
+
+The graphics and video layers are built or downloaded separately, each pinned to a version and SHA-256:
+
+```sh
+# DXVK: CodeWeavers' DXVK 1.10.3 source, with patches/dxvk (mingw-w64 12+, and geometry shaders and
+# cull distance made optional, which Khronos's MoltenVK doesn't offer). Needs meson, ninja, glslangValidator,
+# mingw-w64 and winebuild from your Wine build.
+WINEBUILD=~/wine-build/tools/winebuild/winebuild launcher/build-dxvk.sh <dxvk source> <output folder>
+
+# Video: GStreamer 1.28 (with GLib, libffi and PCRE2) from their releases, and winegstreamer from the same
+# Wine source. Needs meson, ninja, Homebrew's bison (brew install bison) and mingw-w64.
+launcher/build-gstreamer.sh <wine source> <wine build folder> <output folder>
+
+leyline components install dxvk <output>/dxvk-v1.10.3-macos.tar.xz
+leyline components install gstreamer <output>/gstreamer-1.28.10.tar.xz
+leyline components install dxmt                 # DXMT's own release
+leyline components install gptk <Apple's .dmg>  # D3DMetal
+```
+
+## Translations
+
+The app's strings live in `launcher/app/Localization/Localizable.xcstrings`. After changing the app's
+text, refresh it and add translations:
+
+```sh
+cd launcher/app
+swift build -c release -Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc /tmp/loc
+xcrun xcstringstool sync Localization/Localizable.xcstrings --stringsdata /tmp/loc/*.stringsdata
+python3 Localization/merge.py Localization/Localizable.xcstrings <lang>.json...   # {"English": "translation"}
+```
+
+`build-app.sh` compiles the catalog into the app.
+
 ## What we don't give you
 
 - **D3DMetal.** It's Apple's. Get the Game Porting Toolkit from Apple and point Leyline at it.
-- **A prebuilt runtime.** Not yet. When we publish one, it will come with the exact source and patches it was built from.
+- **CrossOver.** Nothing in Leyline comes from it any more.
 
 ## Getting help
 

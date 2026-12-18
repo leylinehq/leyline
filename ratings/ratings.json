@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "about": "Community compatibility ratings for Leyline. Made from accepted compatibility reports (GitHub issues labeled rating-accepted) by .github/scripts/ratings.py. Read by 'leyline ratings' and the app.",
+  "games": [
+    {
+      "name": "Blood Strike",
+      "steam_appid": 3199170,
+      "rating": "flawless",
+      "backend": "d3dmetal",
+      "reports": 1,
+      "votes": { "flawless": 1 },
+      "updated": "2026-12-18"
+    }
+  ]
+}

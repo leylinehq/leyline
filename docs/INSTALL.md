@@ -46,11 +46,13 @@ That downloads `leyline-runtime-x86_64.tar.xz` from the newest release, checks i
 Or open **Leyline → Settings** (⌘,) and set two things:
 
 - **Wine runtime:** the folder that contains `bin/wine`, such as the `install` folder from [BUILDING.md](BUILDING.md).
-- **D3DMetal:** the Game Porting Toolkit folder that contains `external/libd3dshared.dylib` and `wine/`.
+- **D3DMetal:** choose Apple's "Evaluation environment for Windows games" `.dmg` (or a folder unpacked from it). Leyline imports it into `~/Library/Application Support/Leyline/components`.
 
-The sidebar footer shows when both are ready. D3DMetal is optional. Without it, set a game's backend to **wined3d**, which needs nothing extra but runs slower.
+The sidebar footer shows when both are ready. D3DMetal is optional. Without it, the other backends (DXMT, DXVK, wined3d) still work.
 
-**Getting the toolkit:** download it from [Apple's developer site](https://developer.apple.com/games/game-porting-toolkit/). Leyline reads it from where you put it and never copies it into the app or this repository.
+**Getting D3DMetal:** sign in at [developer.apple.com/download/all](https://developer.apple.com/download/all/) with a free Apple ID, search for "Evaluation environment for Windows games", and download it. From the terminal: `leyline components install gptk ~/Downloads/Evaluation\ environment\ for\ Windows\ games\ 3.0.dmg`. Several versions can sit side by side (`leyline components use gptk-3.0`). It stays on your Mac: Leyline never ships it.
+
+**The other layers:** `leyline components install dxmt` downloads DXMT. DXVK and video playback are built from source with `launcher/build-dxvk.sh` and `launcher/build-gstreamer.sh` ([BUILDING.md](BUILDING.md#components)), then installed with `leyline components install dxvk|gstreamer <the .tar.xz>`. `leyline doctor` checks everything.
 
 ## Create a bottle
 

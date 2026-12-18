@@ -348,7 +348,7 @@ normal line' > $T/logs/zz-game-20260101-000000.log
 out=$($CLI errors zz-game | tail -n +2)
 check "errors counts repeats and hides the Kerberos noise" $'0124:err:sync:Wait section 0000AAAABBBB1234 timed out in thread 0124, blocked by 00d0   (x2)\nwineserver crashed, please enable coredumps' "$out"
 check "errors --all shows the noise" 1 "$($CLI errors zz-game --all | grep -c kerberos)"
-$CLI errors zz-game --log 9 >/dev/null 2>&1; check "errors refuses a log that isn't there" 1 $?
+$CLI errors zz-game --log 999 >/dev/null 2>&1; check "errors refuses a log that isn't there" 1 $?
 print -r -- "mention of $HOME/secret and C:\\users\\$USER\\x" >> $T/logs/zz-game-20260101-000000.log
 print -r -- "0001:err:test:failed in $HOME/secret" >> $T/logs/zz-game-20260101-000000.log
 rep=$($CLI report zz-game)
@@ -359,5 +359,26 @@ $CLI set zz-game backend wined3d
 log=$($CLI run zz-game --detach -- -windowed 2>/dev/null); [[ $log == $T/logs/zz-game-<->-<->.log ]]; check "run prints the log path" 0 $?
 sleep 1; check "run passes the program's arguments" "wine:$B:$B/drive_c/Program Files (x86)/Zz Game:C:\\Program Files (x86)\\Zz Game\\Zz.exe -windowed" "$(cat $log)"
 
+
+# --- graphics options, hidden games, ratings -------------------------------------------------------
+$CLI set zz-game backend auto; check "backend auto is accepted" auto "$($CLI get zz-game backend)"
+$CLI set zz-game backend nope >/dev/null 2>&1; check "an unknown backend is refused" 1 $?
+$CLI set zz-game dlss on; check "dlss is an option" true "$($CLI get zz-game dlss)"
+$CLI set zz-game vulkan foo >/dev/null 2>&1; check "vulkan is moltenvk or kosmickrisp" 1 $?
+$CLI set zz-game backend wined3d
+$CLI set spaced hidden on
+check "a hidden game is left out of list" 0 "$($CLI list | grep -c '^spaced')"
+check "list --all shows it" 1 "$($CLI list --all | grep -c '^spaced')"
+$CLI set spaced hidden off
+print -r -- '{"format":1,"games":[{"name":"Zz","rating":"playable","reports":2,"backend":"dxvk"}]}' > $T/ratings.json
+export LEYLINE_RATINGS_URL=file://$T/ratings.json LEYLINE_NO_OPEN=1
+check "ratings finds a game by name" $'playable\t2\tdxvk' "$($CLI ratings zz-game)"
+$CLI ratings spaced >/dev/null; check "ratings exits 3 for an unrated game" 3 $?
+url=$($CLI rate zz-game broken)
+check "rate sets the rating" broken "$($CLI get zz-game rating)"
+check "rate fills in the report" 1 "$(print -r -- "$url" | grep -c 'template=compatibility_report.yml.*game=Zz&rating=Broken')"
+check "rate's report has no file paths" 0 "$(print -r -- "$url" | grep -c -i -e "$(print -rn -- "$HOME" | sed 's|/|%2F|g')" -e "${HOME//\//%2F}")"
+check "recent is empty at first" "[]" "$($CLI recent --json)"
+check "cache clear is safe with nothing cached" 0 "$(HOME=$T/fakehome $CLI cache clear >/dev/null 2>&1; print $?)"
 
 (( fails == 0 )) && print "all passed" || { print "$fails failed"; exit 1 }

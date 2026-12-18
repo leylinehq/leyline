@@ -24,19 +24,28 @@ ln -s ~/Applications/Leyline.app/Contents/Resources/leyline ~/.local/bin/leyline
 
 ```bash
 leyline config runtime ~/path/to/leyline-runtime     # the folder with bin/wine
-leyline config gptk ~/path/to/game-porting-toolkit   # optional, for D3DMetal
-leyline config components                            # where each graphics layer comes from
+leyline components install gptk ~/Downloads/Evaluation\ environment\ for\ Windows\ games\ 3.0.dmg   # D3DMetal
+leyline components install dxmt                     # DXMT, from its pinned release
+leyline components                                   # the graphics and video layers, and where each comes from
+leyline doctor                                       # checks Rosetta, the runtime, components and printing
 leyline runtime                                      # the runtime in use: version, libraries, video
 leyline bottle new                                   # a Windows C: drive, at ~/Library/Application Support/Leyline/Bottles/default
 ```
 
 | Command | What it does |
 |---|---|
-| `config` | Prints the settings. `config <key>` prints one; `config <key> <folder>` sets it; `config <key> --unset` clears it. Keys are `runtime`, `gptk`, `dxmt` and `dxvk`, each checked before it's saved. A graphics folder that isn't set is taken from CrossOver when it's installed. `config components` shows where each one comes from. |
-| `bottle new [name\|path]` | Creates a bottle. A bare name goes in Leyline's `Bottles` folder; a path is used as it is. |
-| `bottle list` | The bottles Leyline knows about: the ones in its `Bottles` folder and the ones your games use. |
+| `config` | Prints the settings. `config <key>` prints one; `config <key> <folder>` sets it; `config <key> --unset` clears it. Keys are `runtime`, `gptk`, `dxmt`, `dxvk`, `gstreamer`, `kosmickrisp`, `bottles` (where new bottles go), `programs` (where Mac apps for programs go) and `default_bottle`, each checked before it's saved. `config components` shows where each layer comes from. |
+| `components [list]` | The graphics and video layers installed in Leyline's `components` folder, as `<name>-<version>`, and which each setting uses. `components install gptk <Apple's .dmg or folder>`, `install dxmt [file]` (no file: the pinned release), `install dxvk\|gstreamer <folder or .tar.xz>`; `use <folder name>` switches, `remove <folder name>` deletes. A layer that isn't installed is taken from CrossOver if it's there; `doctor` says so. |
+| `bottle new [name\|path] [--windows win10]` | Creates a bottle. A bare name goes in Leyline's `Bottles` folder (`config bottles` moves it); a path is used as it is. |
+| `bottle list [--long]` | The bottles, with size, description and games; `*` marks the default. |
+| `bottle show\|copy\|rename\|delete\|export\|import\|default\|describe\|repair` | One bottle's details; duplicate (a fast APFS copy); rename (games follow); move to the Trash; archive as `.leylinebottle` and restore; the default for new games and `start`; a note; fix permissions, drive links and a stuck server. |
+| `bottle panels`, `bottle panel <bottle> <name>` | Wine's control panels: winecfg, control, programs, joystick, internet, regedit, taskmgr, explorer, cmd, reboot. |
+| `bottle software\|uninstall` | Installed Windows software, and removing one. |
+| `bottle setup <bottle> <installer\|folder\|disc image>` | Runs an installer, or the setup on a disc (its `autorun.inf`), with the disc as a drive letter. |
+| `bottle publish\|unpublish` | Shares a read-only copy with every user of this Mac; they take their own with `bottle copy published:<name> <new>`. |
+| `doctor` | Checks Rosetta, the runtime, the components (and whether any come from CrossOver), printing and free space. |
 | `runtime` | The runtime in use: its Wine version, where its libraries come from, and whether videos play. |
-| `runtime install [file or URL]` | Installs a packaged runtime into Leyline's `Runtimes` folder and switches to it. It's checked against `--sha256 <hex>` or a `.sha256` file beside it. With no file it downloads Leyline's from the GitHub releases. |
+| `runtime install [file or URL]` | Installs a packaged runtime into Leyline's `Runtimes` folder and switches to it. It's checked against `--sha256 <hex>` or a `.sha256` file beside it. With no file it downloads Leyline's from the GitHub releases (`--preview`: preview releases too). |
 | `runtime list`, `use <name>`, `remove <name>` | The installed runtimes, and switching between them. |
 
 To build a runtime package yourself, first build the libraries Wine loads: `launcher/build-runtime-libs.sh <work folder>`. It takes MoltenVK and SDL2 from their official prebuilt releases and builds FreeType and GnuTLS (with Nettle, GMP and libtasn1) for x86_64 from source. Every download is pinned to a version and SHA-256, and each library's license is kept. Then `launcher/package-runtime.sh <runtime> <work folder>/lib <output>`. It copies Wine and the libraries it loads (MoltenVK, FreeType, GnuTLS, SDL2, libffi) into one folder and points Wine at its own copies. It also takes the build machine's home folder out of the files, checks the result runs from another place, and writes `leyline-runtime-x86_64.tar.xz` with its `.sha256`. It refuses libraries taken from CrossOver unless given `--local-test`, which marks the result as not for publishing.
@@ -104,18 +113,21 @@ leyline add Foo.exe --env WINE_D3D11=on # or when adding
 
 | Backend | DirectX | Runs on | Comes from |
 |---|---|---|---|
-| `d3dmetal` | 11, 12 | Metal | Apple's Game Porting Toolkit (`config gptk`) |
-| `dxmt` | 10, 11 | Metal | a DXMT build (`config dxmt`) |
-| `dxvk` | 9, 10, 11 | Vulkan, through MoltenVK | a DXVK build (`config dxvk`) |
+| `auto` | any | one of these | picked from the DirectX version the game's files import: D3DMetal for 11/12, DXMT for 10, DXVK for 9, `wined3d` for older |
+| `d3dmetal` | 11, 12 | Metal | Apple's D3DMetal (`components install gptk <Apple's .dmg>`) |
+| `dxmt` | 10, 11 | Metal | DXMT's release (`components install dxmt`) |
+| `dxvk` | 9, 10, 11 | Vulkan, through MoltenVK | CodeWeavers' DXVK source, built by `launcher/build-dxvk.sh` |
 | `wined3d` | all | OpenGL or Vulkan | Wine itself; nothing extra, slower |
+
+`dlss on` turns on NVIDIA DLSS through Apple's MetalFX for games that offer DLSS (D3DMetal and DXMT). `avx off` stops Rosetta telling the game the CPU has AVX, for games that crash on it. `vulkan kosmickrisp` gives DXVK the KosmicKrisp Vulkan driver instead of MoltenVK (`config kosmickrisp <folder>`).
 
 DirectX 12 games run best on `d3dmetal` (feature level 12_1, shader model 6.6). With any other backend, DirectX 12 still works through Wine's own vkd3d over Vulkan, at feature level 11_0 and shader model 6.0. That's enough for some games, not all.
 
 ### Video
 
-Wine plays cutscenes and in-game video through GStreamer. Leyline's runtime is built without it, so Leyline uses a GStreamer build of the same Wine: CrossOver's if it's installed, or `leyline config gstreamer <folder>`. As with DXMT, it links that build's `winegstreamer` into a folder of its own, so it joins Leyline's Wine, and registers it in each bottle once. H.264 video and AAC audio play. Windows Media (WMV/WMA) doesn't, as CrossOver's GStreamer has no decoder for it either. Turn it off for one game with `leyline set <id> video off`.
+Wine plays cutscenes and in-game video through GStreamer. Leyline's runtime is built without it, so Leyline uses a GStreamer build of the same Wine: `launcher/build-gstreamer.sh` builds one from GStreamer's releases (with Apple's VideoToolbox and AudioToolbox decoders), and `leyline components install gstreamer <the .tar.xz>` installs it. As with DXMT, it links that build's `winegstreamer` into a folder of its own, so it joins Leyline's Wine, and registers it in each bottle once. H.264 video and AAC audio play. Windows Media (WMV/WMA) doesn't, as CrossOver's GStreamer has no decoder for it either. Turn it off for one game with `leyline set <id> video off`.
 
-Leyline doesn't ship D3DMetal, DXMT or DXVK. Point it at your own copies, or let it use the ones in an installed CrossOver. For DXMT it keeps a small folder of links in `~/Library/Application Support/Leyline/components/dxmt`, so DXMT joins Leyline's Wine, and puts `winemetal.dll` in the game's bottle.
+Leyline doesn't ship D3DMetal: it's Apple's, and `components install gptk` imports it from Apple's download. For DXMT it keeps a small folder of links in `~/Library/Application Support/Leyline/components/dxmt`, so DXMT joins Leyline's Wine, and puts `winemetal.dll` in the game's bottle.
 
 ### Windows and Mac settings
 
@@ -199,6 +211,22 @@ leyline steam open steam steam://rungameid/400
 ```
 
 A Steam game starts through Steam (`steam.exe -silent -applaunch <appid>`), so sign-in, updates and DRM work. Leyline watches the game's own programs, found in its install folder, to know it's running, and the app id brings its artwork and known fixes. `steam open` does what CrossOver's Steam URL helper does: it hands a `steam://` link to the bottle's Steam, starting Steam first when it isn't running.
+
+## Mac
+
+| Command | What it does |
+|---|---|
+| `start [--bottle <name>] <file> [args]` | Opens a Windows program, installer (.msi), shortcut (.lnk) or document in a bottle: `--bottle`, else the one the file is in, else the default. Leyline.app does this for files opened from Finder. `--with <program>` opens a document with that program. |
+| `recent [clear]` | What `start` opened, newest first (File > Open Recent in the app). |
+| `programs <bottle> [list\|rebuild\|clear\|open]` | A Mac app, with its icon, for each program in the bottle's Start Menu, in `~/Applications/Leyline/<bottle>`. Spotlight, Launchpad and the Dock see them, and each offers to open the file types its program handles. |
+| `associations <bottle>` | Which Windows program opens which file type. |
+| `launcher <id> [folder]` | A Mac app that starts the game, for the Dock. |
+| `rate <id> [rating]`, `ratings [<id>]` | Rate a game and open a filled-in compatibility report on GitHub; the community's ratings. |
+| `screenshare` | Letting Windows apps share or record the screen. |
+| `cache [clear]` | What Leyline has downloaded. |
+| `update [--preview] [--install]` | A newer Leyline, checked against the release's SHA256SUMS before it's installed. |
+
+Printing from Windows programs goes through macOS, which takes PDF; like CrossOver, Leyline's Wine turns the job into PDF with Ghostscript (`brew install ghostscript`).
 
 ## Run
 

@@ -142,6 +142,11 @@ struct GameDetailView: View {
                     NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: game.prefix)
                 }
                 Button("Refresh Artwork") { art.load(game, force: true) { _ in } }
+                Button("Add to Dock as an App") { library.makeLauncher(game) }
+                Button("Rate Compatibility on GitHub…") { library.rate(game) }
+                Button(game.options.hidden ? "Show in Library" : "Hide from Library") {
+                    library.update(game.id) { $0.options.hidden.toggle() }
+                }
                 Divider()
                 Button("Force Quit…") { confirmForce = true }.disabled(!state.isActive || state == .launching)
                 Button("Remove from Library…") { confirmRemove = true }.disabled(state.isActive)
@@ -211,14 +216,32 @@ struct GameDetailView: View {
 
     private var graphics: some View {
         SettingsGroup(title: "Graphics") {
-            SettingsRow(title: "Backend", detail: "D3DMetal for DirectX 11 and 12. DXMT and DXVK are other fast routes, DXVK also for DirectX 9. wined3d runs everything, slower.") {
+            SettingsRow(title: "Backend", detail: "Automatic picks one from the DirectX version the game uses. D3DMetal for DirectX 11 and 12. DXMT and DXVK are other fast routes, DXVK also for DirectX 9. wined3d runs everything, slower.") {
                 Picker("", selection: binding(\.backend)) {
+                    Text("Automatic").tag("auto")
                     Text("D3DMetal").tag("d3dmetal")
                     Text("DXMT").tag("dxmt")
                     Text("DXVK").tag("dxvk")
                     Text("wined3d").tag("wined3d")
                 }
                 .labelsHidden().fixedSize()
+            }
+            if ["auto", "d3dmetal", "dxmt"].contains(game.backend) {
+                SettingsRow(title: "DLSS", detail: "NVIDIA DLSS upscaling through Apple's MetalFX, for games that offer DLSS. D3DMetal and DXMT.") {
+                    Toggle("", isOn: binding(\.options.dlss)).labelsHidden().toggleStyle(.switch)
+                }
+            }
+            if game.backend == "dxvk" {
+                SettingsRow(title: "Vulkan driver", detail: "MoltenVK comes with Leyline. KosmicKrisp needs installing: leyline components install kosmickrisp.") {
+                    Picker("", selection: binding(\.options.vulkan)) {
+                        Text("MoltenVK").tag(String?.none)
+                        Text("KosmicKrisp").tag("kosmickrisp" as String?)
+                    }
+                    .labelsHidden().fixedSize()
+                }
+            }
+            SettingsRow(title: "AVX", detail: "Tells the game the processor has AVX (Rosetta runs it). Turn off for games that crash at start with it.") {
+                Toggle("", isOn: binding(\.options.avx)).labelsHidden().toggleStyle(.switch)
             }
             SettingsRow(title: "Shader compiler", detail: "Leyline's own compiler, or the Microsoft one the game ships.") {
                 Picker("", selection: binding(\.options.shader_compiler)) {
@@ -229,7 +252,7 @@ struct GameDetailView: View {
             }
             if game.options.shader_compiler == "microsoft" {
                 SettingsRow(title: "D3DCompiler_47.dll",
-                            detail: game.options.microsoft_compiler_dll ?? "Choose the copy the game ships.") {
+                            detail: game.options.microsoft_compiler_dll.map { LocalizedStringKey($0) } ?? "Choose the copy the game ships.") {
                     Button("Choose…") {
                         if let url = chooseFile(types: [UTType(filenameExtension: "dll") ?? .data],
                                                 directory: game.workdir,
@@ -296,7 +319,7 @@ struct GameDetailView: View {
     private static let desktopSizes = ["1280x720", "1600x900", "1920x1080", "2560x1440"]
 
     /// One-click installers, run through `leyline install`.
-    private static let componentList: [(id: String, title: String, detail: String)] = [
+    private static let componentList: [(id: String, title: LocalizedStringKey, detail: LocalizedStringKey)] = [
         ("essentials", "Essentials", "Visual C++, DirectX 9 helpers, the shader compiler and core fonts. Start here."),
         ("vcrun", "Visual C++", "The 2015–2022 runtime most games are built against."),
         ("directx", "DirectX helpers", "D3DX 9, 10 and 11, the shader compilers and XACT audio."),
@@ -369,7 +392,10 @@ struct GameDetailView: View {
                 }
                 .labelsHidden().fixedSize()
             }
-            SettingsRow(title: "Steam app ID", detail: "Used only to fetch the game's artwork.") {
+            SettingsRow(title: "Community", detail: "How it runs for other Leyline players. Share yours from the ••• menu.") {
+                CommunityRating(game: game)
+            }
+            SettingsRow(title: "Steam app ID", detail: "Used to fetch the game's artwork and match community ratings.") {
                 TextField("None", value: binding(\.steam_appid), format: .number.grouping(.never))
                     .textFieldStyle(.roundedBorder).frame(width: 110).multilineTextAlignment(.trailing)
                     .onSubmit { art.load(library.games.first { $0.id == game.id } ?? game, force: true) { _ in } }
@@ -407,7 +433,7 @@ struct PlayButtonStyle: ButtonStyle {
 // MARK: Grouped settings, in the style of System Settings
 
 struct SettingsGroup<Content: View>: View {
-    var title: String
+    var title: LocalizedStringKey
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -427,8 +453,8 @@ struct SettingsGroup<Content: View>: View {
 }
 
 struct SettingsRow<Control: View>: View {
-    var title: String
-    var detail: String? = nil
+    var title: LocalizedStringKey
+    var detail: LocalizedStringKey? = nil
     @ViewBuilder var control: Control
     var body: some View {
         HStack(alignment: .center, spacing: 16) {

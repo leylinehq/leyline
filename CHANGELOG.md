@@ -2,7 +2,29 @@
 
 All notable changes to Leyline. This project follows [Semantic Versioning](https://semver.org/), and while it is 0.x, anything may change between minor versions.
 
-## [Unreleased]
+## [Unreleased]: everything CrossOver did, without CrossOver
+
+Leyline no longer needs anything from CrossOver. Every graphics and video layer is Leyline's own, built from or downloaded from its project's release, and every CrossOver feature has a Leyline equivalent: see [docs/CROSSOVER-PARITY.md](docs/CROSSOVER-PARITY.md). `leyline doctor` checks it.
+
+### Added
+
+- **Components of its own.** `leyline components install gptk <Apple's .dmg>` imports D3DMetal from Apple's "Evaluation environment for Windows games" (several versions side by side), `components install dxmt` downloads DXMT's pinned release, and `launcher/build-dxvk.sh` and `launcher/build-gstreamer.sh` build DXVK (CodeWeavers' 1.10.3 source, patched for current MoltenVK) and video playback (GStreamer 1.28 with Apple's decoders) from source. `components list`, `use` and `remove`.
+- **Automatic graphics:** `backend auto` picks D3DMetal, DXMT, DXVK or Wine's own from the DirectX version the game uses.
+- **DLSS** through MetalFX on D3DMetal and DXMT (`dlss on`), an **AVX** switch for games that crash on it (`avx off`), and a choice of **Vulkan driver** for DXVK (`vulkan kosmickrisp`).
+- **Bottles:** copy, rename (games follow), delete to the Trash, export and import (.leylinebottle), a default bottle, descriptions, Windows version at creation, repair, control panels, installed software and uninstall, running installers from a disc image, and publishing a bottle to every user of the Mac. A Bottle menu in the app.
+- **Windows files from Finder:** Leyline opens .exe, .msi, .lnk and .bat files (`leyline start`), with File > Open Windows Program… and Open Recent.
+- **Programs folder:** `leyline programs <bottle> rebuild` makes a Mac app, with its icon, for each program in a bottle's Start Menu. Each opens the file types its program handles. `associations <bottle>` lists them.
+- **Launchers:** `leyline launcher <id>` (or Add to Dock as an App) makes a Mac app that starts a game.
+- **Community ratings:** a game's page shows how it runs for others, and Rate Compatibility on GitHub… (`leyline rate`) opens a filled-in report. Accepted reports update `ratings/ratings.json`.
+- **Updates:** Check for Updates… (`leyline update [--install]`), and preview releases for those who want them (`--preview`, and in Settings).
+- Hide a game from the library, a download cache you can clear (`leyline cache`), Bottles and Programs folders in `config`, a Rosetta check before every launch, `leyline screenshare` for Discord, Zoom and Teams, and `leyline doctor`.
+- **The app in 40 languages:** its menus, settings and messages. Help articles stay in English.
+
+### Fixed
+
+- Printing from Windows programs no longer crashes Wine's spooler: Leyline gives it the PDF converter it looks for (Ghostscript does the converting).
+- Leyline's Settings window no longer drops the DXMT, DXVK and GStreamer folders from `config.json` when it saves.
+- Programs without an icon show Leyline's in the Dock instead of a blank one.
 
 ## [0.3.0]: a Windows PC's worth of features, and a runtime you can download
 

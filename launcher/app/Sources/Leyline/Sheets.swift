@@ -166,6 +166,8 @@ struct AddGameSheet: View {
 struct LeylineSettingsView: View {
     @Environment(Library.self) private var library
     @State private var config = LeylineConfig()
+    @State private var importing = false
+    @AppStorage("previewUpdates") private var previewUpdates = false
 
     var body: some View {
         Form {
@@ -182,18 +184,41 @@ struct LeylineSettingsView: View {
             Section {
                 pathRow("D3DMetal", value: config.gptk,
                         ok: FileManager.default.fileExists(atPath: (config.gptk ?? "") + "/external/libd3dshared.dylib")) {
-                    if let url = chooseFolder(message: "Choose the Game Porting Toolkit folder that holds external/ and wine/") {
-                        config.gptk = url.path; library.saveConfig(config)
-                    }
+                    importD3DMetal()
                 }
             } footer: {
-                Text("Leyline never ships Apple's D3DMetal. Download the Game Porting Toolkit from Apple and choose its folder here.")
+                Text(importing ? "Importing D3DMetal…" :
+                     "Leyline never ships Apple's D3DMetal. Download \"Evaluation environment for Windows games\" from developer.apple.com/download/all (free Apple ID), then choose the .dmg here.")
+            }
+            Section {
+                Toggle("Include preview releases", isOn: $previewUpdates)
+                Button("Check for Updates Now") { library.checkForUpdates(preview: previewUpdates) }
+            } header: {
+                Text("Updates")
+            } footer: {
+                Text("Previews get new Wine and graphics changes first, and may have rough edges.")
             }
         }
         .formStyle(.grouped)
         .frame(width: 560)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear { config = library.config }
+    }
+
+    /// Apple's .dmg (or an unpacked folder) goes through `leyline components install gptk`.
+    private func importD3DMetal() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose Apple's \"Evaluation environment for Windows games\" .dmg, or its folder"
+        panel.canChooseDirectories = true
+        panel.allowedContentTypes = [.diskImage, .folder]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        importing = true
+        Task {
+            let r = await runCLI(["components", "install", "gptk", url.path])
+            importing = false
+            if r.status != 0 { library.alert = r.stderr }
+            library.reload(); config = library.config
+        }
     }
 
     private func pathRow(_ title: String, value: String?, ok: Bool, choose: @escaping () -> Void) -> some View {
