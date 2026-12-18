@@ -20,6 +20,10 @@ struct GameOptions: Codable, Equatable {
     var retina: Bool? = nil                 // whole bottle
     var virtual_desktop: String? = nil      // "1920x1080", or nil / "off"
     var video: Bool = true                  // cutscenes and in-game video, through GStreamer
+    var dlss: Bool = false                  // NVIDIA DLSS through MetalFX (D3DMetal, DXMT)
+    var avx: Bool = true                    // Rosetta tells the game the CPU has AVX
+    var vulkan: String? = nil               // DXVK's Vulkan driver: nil (MoltenVK) or "kosmickrisp"
+    var hidden: Bool = false                // hidden from the library
 
     init() {}
 
@@ -47,6 +51,10 @@ struct GameOptions: Codable, Equatable {
         retina = c.contains(.retina) ? flag(.retina, false) : nil
         virtual_desktop = (try? c.decode(String.self, forKey: .virtual_desktop)).flatMap { $0 == "off" ? nil : $0 }
         video = flag(.video, true)
+        dlss = flag(.dlss, false)
+        avx = flag(.avx, true)
+        vulkan = try? c.decode(String.self, forKey: .vulkan)
+        hidden = flag(.hidden, false)
     }
 }
 
@@ -96,6 +104,7 @@ struct Game: Codable, Identifiable, Equatable {
 
     var backendLabel: String {
         switch backend {
+        case "auto": return "Automatic"
         case "d3dmetal": return "D3DMetal"
         case "dxmt": return "DXMT"
         case "dxvk": return "DXVK"
@@ -108,6 +117,7 @@ struct Game: Codable, Identifiable, Equatable {
 struct LeylineConfig: Codable, Equatable {
     var runtime: String = ""            // install dir of the Leyline Wine build (has bin/wine)
     var gptk: String? = nil             // Apple's Game Porting Toolkit, imported by you
+    var default_bottle: String? = nil   // where new games and opened Windows files go
 }
 
 enum RunState: Equatable {

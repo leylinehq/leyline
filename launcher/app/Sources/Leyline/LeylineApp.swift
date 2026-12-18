@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct LeylineApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var library = Library()
     @State private var art = ArtStore()
     @State private var addingGame = false
@@ -25,6 +26,7 @@ struct LeylineApp: App {
                 Button("Add a Game…") { addingGame = true }.keyboardShortcut("n")
             }
             HelpCommands()
+            WindowsFileCommands(library: library)
         }
 
         Window("Leyline Help", id: "help") {
@@ -46,9 +48,11 @@ struct RootView: View {
     @Binding var addingGame: Bool
     @SceneStorage("selectedGame") private var selection: String?
     @State private var search = ""
+    @AppStorage("showHiddenGames") private var showHidden = false
 
     private var filtered: [Game] {
-        search.isEmpty ? library.games : library.games.filter { $0.name.localizedCaseInsensitiveContains(search) }
+        let shown = showHidden ? library.games : library.games.filter { !$0.options.hidden || $0.id == selection }
+        return search.isEmpty ? shown : shown.filter { $0.name.localizedCaseInsensitiveContains(search) }
     }
 
     var body: some View {
@@ -97,7 +101,16 @@ struct RootView: View {
         } message: {
             Text(library.alert ?? "")
         }
-        .onAppear(perform: loadArt)
+        .onAppear {
+            loadArt()
+            AppDelegate.openHandler = { urls in library.openWindowsFiles(urls) }
+        }
+        // Windows files dropped on the window open in a bottle too.
+        .dropDestination(for: URL.self) { urls, _ in
+            let windows = urls.filter { ["exe", "msi", "lnk", "bat"].contains($0.pathExtension.lowercased()) }
+            library.openWindowsFiles(windows)
+            return !windows.isEmpty
+        }
         .onChange(of: library.games.map(\.id)) { loadArt() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             library.reload()

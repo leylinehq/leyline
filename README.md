@@ -62,8 +62,9 @@ There are three parts:
 Leyline is an **early preview**. We built it to run one game properly first: Blood Strike on an M4 MacBook Air is rated [Playable](docs/COMPATIBILITY.md).
 
 - The launcher and command are ready to use.
-- **The Wine runtime comes with each release** (about 80 MB), with the libraries it needs built in. You can also [build it from source](docs/BUILDING.md). Video playback still borrows CrossOver's GStreamer when CrossOver is installed.
-- **D3DMetal is Apple's, so you bring it.** Download Apple's Game Porting Toolkit and point Leyline at it. Without it, the slower `wined3d` backend still works.
+- **The Wine runtime comes with each release** (about 80 MB), with the libraries it needs built in. You can also [build it from source](docs/BUILDING.md).
+- **It needs nothing from CrossOver.** DXMT, DXVK and video playback (GStreamer) are Leyline's own, downloaded or built from their projects' releases, and everything CrossOver does has a Leyline equivalent: [the list](docs/CROSSOVER-PARITY.md).
+- **D3DMetal is Apple's, so you bring it.** Download Apple's "Evaluation environment for Windows games" and import it (`leyline components install gptk <the .dmg>`, or Settings in the app). Without it, the other backends still work.
 - It needs **Apple Silicon and macOS 15 or later**. The runtime is x86_64 and runs under Rosetta 2.
 - The scrolling and font patches are the newest and the least tested.
 - The app is ad-hoc signed, not notarized, so macOS asks you to confirm the first launch ([how](docs/INSTALL.md#first-launch)).

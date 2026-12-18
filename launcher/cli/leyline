@@ -58,10 +58,24 @@ Windows
   steam setup|games|add|open    Steam for Windows in a bottle, and its games in the library
 
 Setup
-  bottle new [name|path]        create a bottle (a Windows C: drive)
-  bottle list                   bottles Leyline knows about
+  bottle new|list|copy|rename|delete|export|import|default|describe|repair|panels|software|setup|publish
+                                bottles (Windows C: drives): see 'leyline help bottle'
   config [key [value]]          show or set the runtime and graphics folders (config components: what's found)
   runtime [install|list|use]    the Wine runtime: what it is, install a packaged one, switch between them
+  components [install|use ...]  graphics and video layers: D3DMetal, DXMT, DXVK, GStreamer
+  doctor                        check Rosetta, the runtime, components, printing and disk space
+  rate <id> [rating]            rate a game and open a filled-in compatibility report on GitHub
+  ratings [<id>]                the community's ratings (from Leyline's repo), or one game's
+
+Mac
+  start <file> [--bottle name]  open a Windows program, installer, shortcut or document in a bottle
+  recent [clear]                programs and documents opened with start, newest first
+  programs <bottle> [rebuild]   the bottle's Start Menu: rebuild makes Mac apps for it (Spotlight, Launchpad)
+  associations <bottle>         which Windows program opens which file type
+  launcher <id> [folder]        a Mac app that starts the game, for the Dock or Spotlight
+  screenshare                   let Windows apps share or record the screen (Discord, Zoom, Teams)
+  cache [clear]                 what Leyline has downloaded, and clearing it
+  update [--preview] [--install] check for a newer Leyline, and install it
 
 Other
   help [<command>]              this list, or the details of one command
@@ -325,6 +339,10 @@ component() {
   local name=$1 p cx
   p=$(json "$LEYLINE_HOME/config.json" "$name" "")
   if [[ -z $p ]]; then
+    # Leyline's own installed copies first (newest version), CrossOver's only when there's none.
+    local -a own; own=($LEYLINE_HOME/components/$name-*(N/On))
+    for p in $own; do component_ok "$name" "$p" && { print -r -- "$p"; return 0 }; done
+    p=
     for cx in $CX_SUPPORT; do
       case $name in
         gptk) p=$cx/lib64/apple_gptk ;;
@@ -391,6 +409,29 @@ gst_bottle() {
   return 0
 }
 
+# dlss_files: with DLSS on, put the graphics layer's DLSS bridge into system32 as NVIDIA's runtime
+# (nvngx.dll) and NVIDIA's driver API (nvapi64.dll), where games look for them. D3DMetal's is
+# Apple's nvngx-on-metalfx, DXMT's its own nvngx. With DLSS off, Leyline's copies are taken away.
+dlss_files() {
+  local sys=$G_PREFIX/drive_c/windows/system32 mark=$G_PREFIX/.leyline/dlss src="" d
+  if truthy "$(json "$G_FILE" options.dlss false)" && [[ $G_BACKEND == (d3dmetal|dxmt) ]]; then
+    case $G_BACKEND in
+      d3dmetal) d=$(component gptk) && src=$d/wine/x86_64-windows ;;
+      dxmt)     d=$(component dxmt) && src=$d/x86_64-windows ;;
+    esac
+    local ngx=$src/nvngx-on-metalfx.dll; [[ -f $ngx ]] || ngx=$src/nvngx.dll
+    if [[ -f $ngx && -f $src/nvapi64.dll ]]; then
+      cp -f "$ngx" "$sys/nvngx.dll" && cp -f "$src/nvapi64.dll" "$sys/nvapi64.dll" &&
+        mkdir -p "${mark:h}" && print -r -- "$G_BACKEND" >| "$mark"
+    else
+      print -u2 -r -- "DLSS: this copy of ${G_BACKEND} has no DLSS files, so DLSS stays off."
+    fi
+  elif [[ -f $mark ]]; then
+    rm -f "$sys/nvngx.dll" "$sys/nvapi64.dll" "$mark"
+  fi
+  return 0
+}
+
 # gst_register: Media Foundation and DirectShow find the decoders through the registry, so register
 # winegstreamer in the bottle once. Run with game_env's environment, before the game starts.
 gst_register() {
@@ -441,6 +482,11 @@ reg_entries() {
   done
   [[ -n $ret ]] && print -r -- "$hk\\Mac Driver${t}RetinaMode${t}\"$(yn $ret)\""
   [[ -n $dpi ]] && print -r -- "HKEY_CURRENT_USER\\Control Panel\\Desktop${t}LogPixels${t}dword:$(printf %08x $dpi)"
+  # DLSS: games find NVIDIA's runtime (nvngx.dll) through this key; dlss_files puts it in system32.
+  # D3DMetal keeps this key itself (it rewrites it when a game starts), so it's only set for DXMT.
+  if truthy "$(json "$f" options.dlss false)" && [[ $G_BACKEND == dxmt ]]; then
+    print -r -- "HKEY_LOCAL_MACHINE\\Software\\NVIDIA Corporation\\Global\\NGXCore${t}FullPath${t}\"C:\\\\Windows\\\\System32\""
+  fi
   return 0
 }
 
@@ -476,6 +522,48 @@ apply_registry() {
 
 # game_env <strict|soft>: exports the environment the game's settings ask for. Strict (a launch)
 # stops when D3DMetal is missing; soft (wine, exec, shell) carries on without it.
+# exe_unix: the game's program as a Mac path (C:\... in the bottle, Z:\... from the Mac, other letters
+# through the bottle's drive links). Prints nothing when it can't tell.
+exe_unix() {
+  local w=${G_EXE//\\//} l rest dev
+  [[ $w == [A-Za-z]:/* ]] || { [[ -f $w ]] && print -r -- "$w"; return 0 }
+  l=${(L)w[1]}; rest=${w#?:/}
+  case $l in
+    c) dev=$G_PREFIX/drive_c ;;
+    z) dev="" ;;
+    *) dev=${$(readlink "$G_PREFIX/dosdevices/$l:" 2>/dev/null):-} ; [[ $dev == /* ]] || dev=$G_PREFIX/dosdevices/$dev ;;
+  esac
+  local p=$dev/$rest
+  if [[ -f $p ]]; then print -r -- "$p"; return 0; fi
+  # Windows paths ignore case; the Mac's folders might not match it exactly.
+  local -a m; m=($dev/(#i)${~${rest// /?}}(N.))
+  (( ${#m} )) && print -r -- "${m[1]}"
+  return 0
+}
+
+# auto_backend: pick a graphics layer from the DirectX version the game's own files import.
+#   DirectX 12 or 11 -> D3DMetal   DirectX 10 -> DXMT   DirectX 9 -> DXVK   older, or OpenGL -> Wine's own
+# The game's program is checked, with the engine files beside or under it (UnityPlayer.dll, Unreal's
+# *-Shipping.exe), since a launcher often imports no DirectX at all. Nothing found -> D3DMetal.
+auto_backend() {
+  local exe; exe=$(exe_unix)
+  local -a files; local dir
+  if [[ -n $exe ]]; then
+    dir=${exe:h}; files=("$exe" $dir/(#i)unityplayer.dll(N.))
+    files+=($dir/**/*-(#i)shipping.exe(N.[1,3]) $G_WORKDIR/**/*-(#i)shipping.exe(N.[1,3]))
+  fi
+  local hit=""
+  (( ${#files} )) && hit=$(LC_ALL=C grep -a -o -i -h -E 'd3d12\.dll|d3d11\.dll|d3d10(_1)?\.dll|d3d9\.dll|d3d8\.dll|ddraw\.dll|opengl32\.dll' $files 2>/dev/null |
+    tr 'A-Z' 'a-z' | sort -u | tr '\n' ' ')
+  case $hit in
+    *d3d12*|*d3d11*) print d3dmetal ;;
+    *d3d10*)         print dxmt ;;
+    *d3d9*)          print dxvk ;;
+    *d3d8*|*ddraw*|*opengl32*) print wined3d ;;
+    *)               print d3dmetal ;;
+  esac
+}
+
 game_env() {
   local f=$G_FILE
   export WINEPREFIX=$G_PREFIX
@@ -490,7 +578,12 @@ game_env() {
   local -a ovr; [[ -n $off ]] && ovr+=("${off%,}=")
   [[ -n $G_DLLOVR ]] && ovr+=("$G_DLLOVR"); [[ -n $extra ]] && ovr+=("$extra")
   export WINEDLLOVERRIDES=${(j:;:)ovr}
-  export ROSETTA_ADVERTISE_AVX=1 DOTNET_EnableWriteXorExecute=0
+  export DOTNET_EnableWriteXorExecute=0
+  # CX_ROOT: where Leyline's Wine (CrossOver's source) finds its print-to-PDF helper and default icon.
+  export CX_ROOT; CX_ROOT=$(support_root)
+  # Rosetta tells programs the CPU has AVX (as CrossOver does), unless the game says not to:
+  # some crash on Rosetta's AVX. Rosetta reads any value as yes, so off means unset.
+  if truthy "$(json "$f" options.avx true)"; then export ROSETTA_ADVERTISE_AVX=1; else unset ROSETTA_ADVERTISE_AVX; fi
   export WINEDEBUG=$(json "$f" options.winedebug fixme-all)
 
   # Frame-rate cap (patch 0010). 0 = off.
@@ -514,7 +607,26 @@ game_env() {
   if truthy "$(json "$f" options.msync true)"; then export WINEMSYNC=1; else export WINEMSYNC=0; fi
 
   # The graphics layer. Each one is a folder of DLLs that Wine searches before its own (patch 0001).
-  unset LEYLINE_DLLPATH CX_APPLEGPTK_LIBD3DSHARED_PATH
+  unset LEYLINE_DLLPATH CX_APPLEGPTK_LIBD3DSHARED_PATH D3DM_ENABLE_METALFX DXMT_ENABLE_NVEXT CX_LIBVULKAN
+  if [[ $G_BACKEND == auto ]]; then
+    G_BACKEND=$(auto_backend); G_AUTO_BACKEND=$G_BACKEND
+    [[ $1 == strict ]] && print -u2 -r -- "Graphics: automatic, chose $G_BACKEND for $G_NAME."
+  fi
+  # DLSS through MetalFX: D3DMetal and DXMT each answer the game's NVIDIA DLSS calls (nvngx, nvapi).
+  if truthy "$(json "$f" options.dlss false)"; then
+    case $G_BACKEND in
+      d3dmetal) export D3DM_ENABLE_METALFX=1 ;;
+      dxmt)     export DXMT_ENABLE_NVEXT=1 ;;
+    esac
+  fi
+  # Vulkan driver for DXVK and Wine's Vulkan: Khronos's MoltenVK (in the runtime), or KosmicKrisp.
+  if [[ $(json "$f" options.vulkan moltenvk) == kosmickrisp ]]; then
+    if comp=$(component kosmickrisp); then
+      export CX_LIBVULKAN=$(print -r -- $comp/(lib/|)libvulkan_kosmickrisp*.dylib(N[1]))
+    elif [[ $1 == strict ]]; then
+      die "KosmicKrisp isn't installed: leyline components install kosmickrisp <folder with libvulkan_kosmickrisp.dylib>"
+    fi
+  fi
   local comp
   case $G_BACKEND in
     d3dmetal)
@@ -561,10 +673,13 @@ game_env() {
 # Games: list, add, remove, show, get, set, unset, edit
 
 cmd_list() {
-  local f id name
+  local f id name all=0
+  [[ ${1:-} == --all ]] && all=1
   setopt local_options null_glob
   for f in "$LEYLINE_HOME"/games/*.json; do
     id=${${f:t}%.json}
+    # Games hidden from the library (set <id> hidden on) show with --all.
+    (( all )) || ! truthy "$(json "$f" options.hidden false)" || continue
     name=$(json "$f" name "$id")
     game_state "$f" "$id"
     print -r -- "$id	$name	$S_STATE"
@@ -582,7 +697,7 @@ slug() {
 # Settings kept under "options" in a game's file. set, get and unset accept them without the prefix.
 OPTION_KEYS=(fps_limit hud game_mode msync server_priority shader_compiler microsoft_compiler_dll dll_overrides
              winedebug windows_version option_as_alt command_as_ctrl capture_displays vsync retina dpi virtual_desktop
-             video)
+             video dlss avx vulkan hidden)
 opt_key() { if (( ${OPTION_KEYS[(Ie)$1]} )); then print -r -- "options.$1"; else print -r -- "$1"; fi }
 
 apply_setting() {
@@ -594,7 +709,7 @@ apply_setting() {
       [[ $v != *$'\n'* ]] || die "Launch arguments can't contain a line break."
       jset "$f" args string "$v" ;;
     backend)
-      [[ $v == (d3dmetal|dxmt|dxvk|wined3d) ]] || die "backend is d3dmetal, dxmt, dxvk or wined3d, not '$v'."
+      [[ $v == (auto|d3dmetal|dxmt|dxvk|wined3d) ]] || die "backend is auto, d3dmetal, dxmt, dxvk or wined3d, not '$v'."
       jset "$f" backend string "$v" ;;
     rating)
       [[ $v == (flawless|playable|tweaks|broken|untested) ]] || die "rating is flawless, playable, tweaks, broken or untested, not '$v'."
@@ -605,12 +720,15 @@ apply_setting() {
     options.fps_limit)
       [[ $v == <-> ]] || die "fps_limit is a number (0 is off), not '$v'."
       jset "$f" "$k" integer "$v" ;;
-    options.hud|options.game_mode|options.msync|options.server_priority|options.capture_displays|options.vsync|options.retina|options.video)
+    options.hud|options.game_mode|options.msync|options.server_priority|options.capture_displays|options.vsync|options.retina|options.video|options.dlss|options.avx|options.hidden)
       case ${(L)v} in
         1|true|yes|on)  jset "$f" "$k" bool YES ;;
         0|false|no|off) jset "$f" "$k" bool NO ;;
         *) die "${k#options.} is on or off, not '$v'." ;;
       esac ;;
+    options.vulkan)
+      [[ $v == (moltenvk|kosmickrisp) ]] || die "vulkan is moltenvk or kosmickrisp, not '$v'."
+      jset "$f" "$k" string "$v" ;;
     options.shader_compiler)
       [[ $v == (leyline|microsoft) ]] || die "shader_compiler is leyline or microsoft, not '$v'."
       jset "$f" "$k" string "$v" ;;
@@ -719,7 +837,7 @@ cmd_add() {
       prefix=$bottle
       winexe="C:\\${${abs#$p/}//\//\\}"
     else
-      prefix=${${prefix:-$LEYLINE_HOME/Bottles/default}:a}
+      prefix=${${prefix:-$(default_bottle)}:a}
       winexe="Z:${abs//\//\\}"
     fi
   fi
@@ -1499,6 +1617,7 @@ cmd_run() {
   game_state "$G_FILE" "$id"
   [[ $S_STATE == stopped ]] || die "$G_NAME is already $S_STATE (in Leyline or another Wine). Quit it first."
 
+  need_rosetta
   game_env strict
   shader_compiler apply
   # The game isn't running (checked above), so whatever is left in its bottle is a previous
@@ -1506,6 +1625,7 @@ cmd_run() {
   end_bottle "$G_PREFIX" "$G_RUNTIME"
   apply_registry
   gst_register
+  dlss_files
 
   mkdir -p "$LOG_DIR"
   local log="$LOG_DIR/$id-$(date +%Y%m%d-%H%M%S).log"
@@ -1590,32 +1710,349 @@ cmd_open() {
 # ---------------------------------------------------------------------------------------------
 # Setup: bottle, config
 
+# --- Bottles ---------------------------------------------------------------------------------
+# A bottle is a Wine prefix (a Windows C: drive). Leyline's own live in $LEYLINE_HOME/Bottles/<name>;
+# any other folder with drive_c and system.reg works too. Leyline keeps a bottle's description and
+# Windows version in <bottle>/leyline-bottle.json. Published bottles (shared with every user of this
+# Mac) live in $PUBLISHED_DIR and are read-only; 'bottle copy published:<name> <new>' takes a copy.
+BOTTLES_DIR=${$(json "$LEYLINE_HOME/config.json" bottles_dir "" 2>/dev/null):-$LEYLINE_HOME/Bottles}
+PUBLISHED_DIR=${LEYLINE_PUBLISHED_DIR:-/Users/Shared/Leyline/Published}
+
+is_bottle() { [[ -f $1/system.reg && -d $1/drive_c ]] }
+
+# bottle_dir <name, published:<name> or path>: the bottle's folder (it needn't exist yet).
+bottle_dir() {
+  local t=$1
+  if [[ $t == published:* ]]; then print -r -- "$PUBLISHED_DIR/${t#published:}"
+  elif [[ $t == */* || $t == ~* || $t == .* ]]; then print -r -- "${t:a}"
+  else print -r -- "$BOTTLES_DIR/$t"; fi
+}
+need_bottle() {  # need_bottle <name or path>: the folder of an existing bottle, or die
+  local d; d=$(bottle_dir "$1")
+  is_bottle "$d" || die "There's no bottle '$1'. See them with: leyline bottle list"
+  print -r -- "$d"
+}
+bottle_name_ok() { [[ $1 == [A-Za-z0-9][A-Za-z0-9\ ._-]# && $1 != *..* ]] || die "Bottle names use letters, digits, spaces, dots, dashes and underscores: '$1' doesn't." }
+default_bottle() { local d; d=$(json "$LEYLINE_HOME/config.json" default_bottle ""); print -r -- "${d:-$BOTTLES_DIR/default}" }
+bottle_runtime() {
+  local rt; rt=$(json "$LEYLINE_HOME/config.json" runtime "")
+  [[ -x $rt/bin/wine ]] || die "Set the Wine runtime first: leyline runtime install"
+  print -r -- "$rt"
+}
+bottle_meta() { print -r -- "$1/leyline-bottle.json" }
+bottle_meta_set() {  # bottle_meta_set <dir> <key> <value>
+  local f; f=$(bottle_meta "$1")
+  [[ -f $f ]] || print -r -- '{"format":"1"}' >"$f"   # (plutil reads a bare {} as the old OpenStep format)
+  jset "$f" "$2" string "$3"
+}
+# bottle_busy <dir>: programs are running in it. Wine's server lingers a few seconds after the last
+# program quits, so give it that long before saying yes.
+bottle_busy() {
+  local -a p; local i
+  for i in {1..12}; do
+    p=(${(f)"$(bottle_pids "$1")"}); (( ${#p} )) || return 1
+    # Wine's own background services don't count: they leave with the server.
+    p=(${(f)"$(/bin/ps -o command= -p ${(j:,:)p} 2>/dev/null |
+      grep -viE '/bin/wineserver|\\system32\\(services|winedevice|plugplay|svchost|rpcss|conhost)\.exe|explorer\.exe /desktop')"})
+    (( ${#p} )) && return 0
+    sleep 0.5
+  done
+  return 0
+}
+# Games whose bottle is <dir>, one id per line.
+bottle_games() {
+  local f
+  for f in $LEYLINE_HOME/games/*.json(N); do
+    [[ ${$(json "$f" prefix ""):a} == ${1:a} ]] && print -r -- "${${f:t}%.json}"
+  done
+  return 0
+}
+# bottle_wine <dir> <args...>: the runtime's wine in that bottle, without Mono/Gecko prompts.
+bottle_wine() {
+  local d=$1 rt; shift; rt=$(bottle_runtime) || exit 1
+  WINEPREFIX=$d CX_ROOT=$(support_root) WINEDLLOVERRIDES="mscoree,mshtml=" WINEDEBUG=-all "$rt/bin/wine" "$@"
+}
+bottle_size() { du -sh "$1" 2>/dev/null | awk '{print $1}' }
+
+WINVERS=(win11 win10 win81 win8 win7 vista winxp64 winxp)
+
+# The control panels and tools every bottle has: <name> <how to start it> <what it is>.
+PANELS=(
+  winecfg   "winecfg"                    "Wine settings: Windows version, drives, audio, graphics"
+  control   "control"                    "Control Panel"
+  programs  "control appwiz.cpl"         "Add or remove programs"
+  joystick  "control joy.cpl"            "Game controllers"
+  internet  "control inetcpl.cpl"        "Internet settings"
+  regedit   "regedit"                    "Registry editor"
+  taskmgr   "taskmgr"                    "Task manager"
+  explorer  "explorer"                   "File explorer"
+  cmd       "wineconsole cmd"            "Command prompt"
+  reboot    "wineboot -r"                "Simulate a Windows restart"
+)
+
 cmd_bottle() {
-  local sub=${1:-}; (( $# )) && shift
+  local sub=${1:-list}; (( $# )) && shift
   case $sub in
     new)
-      local target=${1:-default} dir
-      if [[ $target == */* || $target == ~* ]]; then dir=${target:a}; else dir=$LEYLINE_HOME/Bottles/$target; fi
+      local target=default winver="" t
+      while (( $# )); do
+        case $1 in
+          --windows) (( $# >= 2 )) || die "--windows needs a version."; winver=$2; shift 2 ;;
+          -*) die "usage: leyline bottle new [name|path] [--windows ${(j:|:)WINVERS}]" ;;
+          *) target=$1; shift ;;
+        esac
+      done
+      [[ -z $winver || ${WINVERS[(Ie)$winver]} -gt 0 ]] || die "Windows versions are ${(j:, :)WINVERS}."
+      [[ $target == */* || $target == ~* ]] || bottle_name_ok "$target"
+      local dir; dir=$(bottle_dir "$target")
       [[ ! -e $dir/system.reg ]] || die "A bottle already exists at $dir."
-      local runtime; runtime=$(json "$LEYLINE_HOME/config.json" runtime "")
-      [[ -x $runtime/bin/wine ]] || die "Set the Wine runtime first: leyline config runtime <folder>"
+      local runtime; runtime=$(bottle_runtime) || exit 1
       mkdir -p "$dir" || die "Couldn't create $dir."
       print -u2 -- "Creating the bottle at $dir ..."
-      WINEPREFIX=$dir WINEDLLOVERRIDES="mscoree,mshtml=" WINEDEBUG=-all \
-        "$runtime/bin/wine" wineboot -i >/dev/null 2>&1 || true
+      bottle_wine "$dir" wineboot -i >/dev/null 2>&1 || true
       WINEPREFIX=$dir "$runtime/bin/wineserver" -w 2>/dev/null || true
-      [[ -f $dir/system.reg && -d $dir/drive_c ]] || die "Wine didn't set the bottle up. Try: WINEPREFIX='$dir' '$runtime/bin/wine' wineboot -i"
+      is_bottle "$dir" || die "Wine didn't set the bottle up. Try: WINEPREFIX='$dir' '$runtime/bin/wine' wineboot -i"
+      if [[ -n $winver ]]; then
+        bottle_wine "$dir" winecfg -v "$winver" >/dev/null 2>&1 || true
+        WINEPREFIX=$dir "$runtime/bin/wineserver" -w 2>/dev/null || true
+        bottle_meta_set "$dir" windows_version "$winver"
+      fi
+      bottle_meta_set "$dir" created "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
       print -r -- "$dir" ;;
+
     list)
-      setopt local_options null_glob
-      local -a found; local d f
-      for d in "$LEYLINE_HOME"/Bottles/*(/); do [[ -f $d/system.reg ]] && found+=("$d"); done
-      for f in "$LEYLINE_HOME"/games/*.json; do
-        d=$(json "$f" prefix "")
-        [[ -n $d && -f $d/system.reg ]] && found+=("$d")
+      local long=0; [[ ${1:-} == (--long|-l) ]] && long=1
+      local -a found; local d f def; def=$(default_bottle)
+      for d in $BOTTLES_DIR/*(N/); do is_bottle "$d" && found+=("$d"); done
+      for f in $LEYLINE_HOME/games/*.json(N); do
+        d=$(json "$f" prefix ""); [[ -n $d ]] && is_bottle "$d" && found+=("${d:a}")
       done
-      print -rl -- ${(u)found} ;;
-    *) die "usage: leyline bottle new [name|path]  |  leyline bottle list" ;;
+      local desc games
+      for d in ${(u)found}; do
+        if (( long )); then
+          desc=$(json "$(bottle_meta "$d")" description "")
+          games=${(j:, :)${(f)"$(bottle_games "$d")"}}
+          printf "%s %-24s %6s  %s%s%s\n" "$([[ ${d:a} == ${def:a} ]] && print '*' || print ' ')" \
+            "$([[ ${d:h} == ${BOTTLES_DIR:a} || ${d:h} == $BOTTLES_DIR ]] && print -r -- "${d:t}" || print -r -- "$d")" \
+            "$(bottle_size "$d")" "${desc}" "${games:+  games: $games}" "$(bottle_busy "$d" && print '  (running)')"
+        else
+          print -r -- "$d"
+        fi
+      done
+      for d in $PUBLISHED_DIR/*(N/); do
+        is_bottle "$d" || continue
+        if (( long )); then printf "  %-24s %6s  %s\n" "published:${d:t}" "$(bottle_size "$d")" "$(json "$(bottle_meta "$d")" description "")"
+        else print -r -- "published:${d:t}"; fi
+      done ;;
+
+    show|info)
+      (( $# == 1 )) || die "usage: leyline bottle show <bottle>"
+      local d; d=$(need_bottle "$1") || exit 1; local m; m=$(bottle_meta "$d")
+      print -r -- "bottle        $d"
+      print -r -- "description   $(json "$m" description "")"
+      print -r -- "windows       $(json "$m" windows_version "(set per game, or Wine's default)")"
+      print -r -- "size          $(bottle_size "$d")"
+      print -r -- "default       $([[ ${d:a} == ${$(default_bottle):a} ]] && print yes || print no)"
+      print -r -- "games         ${(j:, :)${(f)"$(bottle_games "$d")"}}"
+      print -r -- "running       $(bottle_busy "$d" && print yes || print no)" ;;
+
+    copy|duplicate|cp)
+      (( $# == 2 )) || die "usage: leyline bottle copy <bottle> <new name>"
+      local src dest; src=$(need_bottle "$1") || exit 1; bottle_name_ok "$2"; dest=$(bottle_dir "$2")
+      [[ ! -e $dest ]] || die "Something already exists at $dest."
+      bottle_busy "$src" && die "Programs are running in '$1'. Quit them first (leyline stop <game> --bottle)."
+      mkdir -p "${dest:h}"
+      print -u2 -r -- "Copying '$1' to '$2' ..."
+      # APFS clones: instant, and the copy takes no space until one side changes.
+      /bin/cp -cR "$src" "$dest" 2>/dev/null || /bin/cp -R "$src" "$dest" || die "Couldn't copy the bottle."
+      rm -rf "$dest/.update-timestamp.lock" 2>/dev/null
+      chmod -R u+w "$dest" 2>/dev/null   # a copy of a published bottle is yours to change
+      bottle_meta_set "$dest" created "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      bottle_meta_set "$dest" copied_from "$src"
+      print -r -- "$dest" ;;
+
+    rename|mv)
+      (( $# == 2 )) || die "usage: leyline bottle rename <bottle> <new name>"
+      local src dest gf; src=$(need_bottle "$1") || exit 1; bottle_name_ok "$2"; dest=$(bottle_dir "$2")
+      [[ $src != $PUBLISHED_DIR/* ]] || die "Published bottles are renamed by publishing a copy under the new name."
+      [[ ! -e $dest ]] || die "Something already exists at $dest."
+      bottle_busy "$src" && die "Programs are running in '$1'. Quit them first."
+      mv "$src" "$dest" || die "Couldn't rename the bottle."
+      # Games that used it follow it.
+      for gf in $LEYLINE_HOME/games/*.json(N); do
+        local k v
+        for k in prefix workdir art options.microsoft_compiler_dll; do
+          v=$(json "$gf" "$k" "") || continue
+          [[ $v == $src || $v == $src/* ]] && jset "$gf" "$k" string "$dest${v#$src}"
+        done
+      done
+      [[ $(json "$LEYLINE_HOME/config.json" default_bottle "") == $src ]] && jset_config default_bottle "$dest"
+      print -r -- "$dest" ;;
+
+    delete|remove|rm)
+      (( $# >= 1 && $# <= 2 )) || die "usage: leyline bottle delete <bottle> [--yes]"
+      local d; d=$(need_bottle "$1") || exit 1
+      [[ $d != $PUBLISHED_DIR/* ]] || die "That's a published bottle. Remove it with: leyline bottle unpublish ${1#published:}"
+      bottle_busy "$d" && die "Programs are running in '$1'. Quit them first."
+      local -a users; users=(${(f)"$(bottle_games "$d")"})
+      (( ${#users} )) && die "Games use this bottle: ${(j:, :)users}. Remove them from the library first (leyline remove <id>)."
+      if [[ ${2:-} != --yes ]]; then
+        [[ -t 0 ]] || die "Add --yes to delete without asking."
+        print -n -r -- "Move the bottle '$1' ($(bottle_size "$d")) and everything installed in it to the Trash? [y/N] "
+        local a; read -r a; [[ $a == [yY]* ]] || { print "Kept."; return 0 }
+      fi
+      # To the Trash, so it can still be put back.
+      local trash=$HOME/.Trash/${d:t}
+      [[ -e $trash ]] && trash="$trash $(date +%H.%M.%S)"
+      mv "$d" "$trash" 2>/dev/null || /usr/bin/osascript -e "tell application \"Finder\" to delete POSIX file \"$d\"" >/dev/null ||
+        die "Couldn't move it to the Trash."
+      [[ $(json "$LEYLINE_HOME/config.json" default_bottle "") == $d ]] && $PLUTIL -remove default_bottle "$LEYLINE_HOME/config.json" 2>/dev/null
+      print -r -- "Moved '$1' to the Trash." ;;
+
+    export)
+      (( $# >= 1 && $# <= 2 )) || die "usage: leyline bottle export <bottle> [file.leylinebottle]"
+      local d out; d=$(need_bottle "$1") || exit 1; out=${2:-$HOME/Desktop/${d:t}.leylinebottle}; out=${out:a}
+      [[ $out == *.leylinebottle ]] || out=$out.leylinebottle
+      bottle_busy "$d" && die "Programs are running in '$1'. Quit them first so the archive is consistent."
+      bottle_meta_set "$d" exported "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      bottle_meta_set "$d" runtime_version "$("$(bottle_runtime)/bin/wine" --version 2>/dev/null)"
+      print -u2 -r -- "Archiving '$1' ($(bottle_size "$d")) to $out ..."
+      /usr/bin/tar -C "${d:h}" --exclude "${d:t}/.wineserver*" --exclude "${d:t}/drive_c/windows/temp/*" \
+        --exclude "${d:t}/drive_c/users/*/AppData/Local/Temp/*" -czf "$out.part" "${d:t}" || { rm -f "$out.part"; die "Couldn't write $out." }
+      mv -f "$out.part" "$out"
+      print -r -- "$out" ;;
+
+    import|restore)
+      (( $# >= 1 && $# <= 2 )) || die "usage: leyline bottle import <file.leylinebottle> [new name]"
+      local f=${1:a}; [[ -f $f ]] || die "No such file: $1"
+      local tmp; mkdir -p "$BOTTLES_DIR"; tmp=$(mktemp -d "$BOTTLES_DIR/.import.XXXXXX") || die "Couldn't write to $BOTTLES_DIR."
+      print -u2 -r -- "Restoring ${f:t} ..."
+      /usr/bin/tar -xzf "$f" -C "$tmp" 2>/dev/null || /usr/bin/tar -xf "$f" -C "$tmp" 2>/dev/null || { rm -rf "$tmp"; die "${f:t} isn't a bottle archive." }
+      local -a tops; tops=($tmp/*(N/))
+      (( ${#tops} == 1 )) && is_bottle "${tops[1]}" || { rm -rf "$tmp"; die "${f:t} isn't a bottle archive (no bottle inside)." }
+      local name=${2:-${tops[1]:t}}; bottle_name_ok "$name"
+      local dest; dest=$(bottle_dir "$name")
+      [[ ! -e $dest ]] || { rm -rf "$tmp"; die "A bottle called '$name' exists. Give the new one a name: leyline bottle import <file> <name>" }
+      mv "${tops[1]}" "$dest"; rm -rf "$tmp"
+      bottle_meta_set "$dest" imported "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      # Wine brings an older bottle up to date the first time it starts in it.
+      print -r -- "$dest" ;;
+
+    default)
+      if (( $# == 0 )); then default_bottle; return; fi
+      local d; d=$(need_bottle "$1") || exit 1
+      [[ $d != $PUBLISHED_DIR/* ]] || die "A published bottle is read-only, so it can't be the default. Copy it first."
+      jset_config default_bottle "$d"; print -r -- "New games go into $d unless you choose another." ;;
+
+    describe)
+      (( $# >= 1 )) || die "usage: leyline bottle describe <bottle> [text]"
+      local d; d=$(need_bottle "$1") || exit 1; shift
+      if (( $# == 0 )); then json "$(bottle_meta "$d")" description ""; return; fi
+      bottle_meta_set "$d" description "$*" ;;
+
+    repair)
+      # What CrossOver's Repair Bottles does: bring Wine's files back, unlock what antivirus or a
+      # crash left read-only or locked, and put the C: and Z: drives back.
+      local -a ds; local d rt; rt=$(bottle_runtime)
+      if [[ ${1:-} == --all || $# == 0 ]]; then ds=(${(f)"$(cmd_bottle list)"}); ds=(${ds:#published:*})
+      else ds=($(need_bottle "$1")) || exit 1; fi
+      for d in $ds; do
+        is_bottle "$d" || continue
+        if bottle_busy "$d"; then print -r -- "Skipped $d: programs are running in it."; continue; fi
+        print -r -- "Repairing $d ..."
+        chmod -R u+rwX "$d/drive_c" 2>/dev/null
+        find "$d" -maxdepth 1 -name ".wineserver*" -exec rm -rf {} + 2>/dev/null
+        rm -f "$d/.update-timestamp.lock" 2>/dev/null
+        mkdir -p "$d/dosdevices"
+        [[ -e $d/dosdevices/c: ]] || ln -sfn ../drive_c "$d/dosdevices/c:"
+        [[ -e $d/dosdevices/z: ]] || ln -sfn / "$d/dosdevices/z:"
+        bottle_wine "$d" wineboot -u >/dev/null 2>&1 || true
+        WINEPREFIX=$d "$rt/bin/wineserver" -w 2>/dev/null || true
+        is_bottle "$d" && print -r -- "  done" || print -r -- "  Wine couldn't bring it back. Its files are still there: $d"
+      done ;;
+
+    panels)
+      local i
+      for (( i = 1; i <= ${#PANELS}; i += 3 )); do printf "%-10s %s\n" "${PANELS[i]}" "${PANELS[i+2]}"; done ;;
+    panel)
+      (( $# == 2 )) || die "usage: leyline bottle panel <bottle> <panel>   (see them: leyline bottle panels)"
+      local d i cmd=""; d=$(need_bottle "$1") || exit 1
+      for (( i = 1; i <= ${#PANELS}; i += 3 )); do [[ ${PANELS[i]} == $2 ]] && cmd=${PANELS[i+1]}; done
+      [[ -n $cmd ]] || die "There's no panel '$2'. See them with: leyline bottle panels"
+      ( bottle_wine "$d" ${=cmd} >/dev/null 2>&1 & ) ;;
+
+    software|programs)
+      (( $# == 1 )) || die "usage: leyline bottle programs <bottle>"
+      local d; d=$(need_bottle "$1") || exit 1
+      bottle_wine "$d" uninstaller --list 2>/dev/null | tr -d '\r' | sed -E 's/^\{[^}]*\}\|\|\|//' | sort -fu ;;
+    uninstall)
+      (( $# == 2 )) || die "usage: leyline bottle uninstall <bottle> <program name, as 'bottle programs' shows it>"
+      local d line; d=$(need_bottle "$1") || exit 1
+      local -a hits; hits=(${(f)"$(bottle_wine "$d" uninstaller --list 2>/dev/null | tr -d '\r' | grep -iF -- "|||$2")"})
+      (( ${#hits} )) || die "Nothing called '$2' is installed in that bottle. See them with: leyline bottle programs $1"
+      (( ${#hits} == 1 )) || die "'$2' matches ${#hits} programs: ${(j:, :)${hits#*|||}}. Use the full name."
+      local guid=${${hits[1]%%|||*}}
+      print -u2 -r -- "Starting the uninstaller for ${hits[1]#*|||} ..."
+      bottle_wine "$d" uninstaller --remove "$guid" >/dev/null 2>&1 ;;
+
+    setup|install)
+      (( $# == 2 )) || die "usage: leyline bottle setup <bottle> <installer .exe/.msi, folder, or disc/disk image>"
+      local d src=${2:a} run=""; d=$(bottle_dir "$1")
+      is_bottle "$d" || { cmd_bottle new "$1" >/dev/null || exit 1 }
+      [[ -e $src ]] || die "No such file or folder: $2"
+      local mnt=""
+      if [[ $src == *.(#i)(dmg|iso|cdr) ]]; then
+        mnt=$(/usr/bin/hdiutil attach -nobrowse -readonly -noautoopen "$src" 2>/dev/null | awk -F'\t' '/\/Volumes\//{print $NF; exit}')
+        [[ -n $mnt ]] || die "Couldn't open ${src:t}."
+        src=$mnt
+      fi
+      if [[ -d $src ]]; then
+        # A disc or folder: give it a drive letter (installers often look for their disc), then run
+        # what autorun.inf names, or setup.exe / install.exe.
+        local letter l; for l in d e f g h i j k l m n o p q r s t u v w x y; do
+          [[ -e $d/dosdevices/$l: ]] || { letter=$l; break }; done
+        [[ -n $letter ]] && ln -sfn "$src" "$d/dosdevices/$letter:" && print -u2 -r -- "${src:t} is drive ${(U)letter}: in the bottle."
+        local ai; ai=($src/(#i)autorun.inf(N))
+        if (( ${#ai} )); then
+          run=$(tr -d '\r' <"${ai[1]}" | awk -F= 'tolower($1) ~ /^ *open *$/ { sub(/^ */, "", $2); print $2; exit }')
+          run=${run%% *}; run=${run//\\//}
+          [[ -n $run ]] && run=$(print -r -- $src/(#i)${~run}(N[1]))
+        fi
+        [[ -n $run ]] || run=$(print -r -- $src/(#i)(setup|install|autorun).(exe|msi)(N[1]))
+        [[ -n $run && -f $run ]] || { [[ -n $mnt ]] && /usr/bin/hdiutil detach -quiet "$mnt"; die "There's no setup program in ${src:t}. Run the installer itself: leyline bottle setup $1 <file>" }
+      else
+        run=$src
+      fi
+      print -u2 -r -- "Running ${run:t} in $d ..."
+      if [[ $run == *.(#i)msi ]]; then bottle_wine "$d" msiexec /i "$run"
+      else bottle_wine "$d" start /wait /unix "$run"; fi
+      WINEPREFIX=$d "$(bottle_runtime)/bin/wineserver" -w 2>/dev/null || true
+      [[ -n $mnt ]] && print -u2 -r -- "The image stays open as drive ${(U)letter}: while you need it. Eject it in Finder when you're done."
+      print -r -- "Done. Add what you installed to the library: leyline add <program.exe> --prefix '$d'" ;;
+
+    publish)
+      (( $# == 1 )) || die "usage: leyline bottle publish <bottle>"
+      local d dest; d=$(need_bottle "$1") || exit 1; dest=$PUBLISHED_DIR/${d:t}
+      [[ $d != $PUBLISHED_DIR/* ]] || die "That's already a published bottle."
+      bottle_busy "$d" && die "Programs are running in '$1'. Quit them first."
+      mkdir -p "$PUBLISHED_DIR" 2>/dev/null && chmod 1777 "${PUBLISHED_DIR:h}" "$PUBLISHED_DIR" 2>/dev/null
+      [[ -w $PUBLISHED_DIR ]] || die "Can't write to $PUBLISHED_DIR."
+      if [[ -e $dest ]]; then chmod -R u+w "$dest" 2>/dev/null; rm -rf "$dest"; fi
+      print -u2 -r -- "Publishing '$1' to $dest ..."
+      /bin/cp -cR "$d" "$dest" 2>/dev/null || /bin/cp -R "$d" "$dest" || die "Couldn't copy the bottle."
+      find "$dest" -maxdepth 1 -name ".wineserver*" -exec rm -rf {} + 2>/dev/null
+      bottle_meta_set "$dest" published "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      bottle_meta_set "$dest" published_by "$USER"
+      chmod -R a+rX,a-w "$dest"
+      print -r -- "Published. Anyone on this Mac can take a copy with: leyline bottle copy published:${d:t} <name>" ;;
+    unpublish)
+      (( $# == 1 )) || die "usage: leyline bottle unpublish <name>"
+      local dest=$PUBLISHED_DIR/${1#published:}
+      is_bottle "$dest" || die "There's no published bottle '$1'."
+      [[ $(json "$(bottle_meta "$dest")" published_by "") == $USER ]] || die "Only the person who published it can remove it."
+      chmod -R u+w "$dest" && rm -rf "$dest" && print -r -- "Unpublished '$1'. Copies people made are theirs and stay." ;;
+
+    *) die "usage: leyline bottle new|list|show|copy|rename|delete|export|import|default|describe|repair|panels|panel|programs|uninstall|setup|publish|unpublish (see: leyline help bottle)" ;;
   esac
 }
 
@@ -1769,7 +2206,7 @@ RUNTIME_RELEASES=https://api.github.com/repos/leylinehq/leyline/releases?per_pag
 
 # runtime_latest_url: the newest Leyline release that carries a runtime. (GitHub's "latest" link skips
 # pre-releases, and 0.x releases are pre-releases, so ask the releases list instead.)
-runtime_latest_url() {
+runtime_latest_url() {  # runtime_latest_url [preview]: previews (tags with -preview, -beta, -rc) only when asked
   [[ -n ${LEYLINE_RUNTIME_URL:-} ]] && { print -r -- "$LEYLINE_RUNTIME_URL"; return 0 }
   local list; list=$(mktemp "${TMPDIR:-/tmp}/leyline-releases.XXXXXX") || return 1
   /usr/bin/curl -fsSL --proto '=https' --max-time 30 -H 'Accept: application/vnd.github+json' -o "$list" "$RUNTIME_RELEASES" ||
@@ -1778,6 +2215,7 @@ runtime_latest_url() {
   for (( i = 0; i < 20; i++ )); do
     $PLUTIL -extract "$i" xml1 -o /dev/null -- "$list" 2>/dev/null || break
     [[ $(json "$list" "$i.draft" false) == false ]] || continue
+    [[ ${1:-} == preview ]] || ! is_preview_tag "$(json "$list" "$i.tag_name" "")" || continue
     for (( j = 0; ; j++ )); do
       name=$(json "$list" "$i.assets.$j.name") || break
       if [[ $name == $RUNTIME_ASSET ]]; then json "$list" "$i.assets.$j.browser_download_url"; rm -f "$list"; return 0; fi
@@ -1829,16 +2267,17 @@ cmd_runtime() {
       local t=$1; [[ $t == */* ]] && t=${t:a} || t=$rd/$t
       cmd_config runtime "$t" && print -r -- "Using $t." ;;
     install)
-      local src="" sum="" a
+      local src="" sum="" a preview=""
       while (( $# )); do
         case $1 in
           --sha256) (( $# >= 2 )) || die "--sha256 needs a value."; sum=${(L)2}; shift 2 ;;
-          -*) die "usage: leyline runtime install [file or URL] [--sha256 <hex>]" ;;
+          --preview) preview=preview; shift ;;
+          -*) die "usage: leyline runtime install [file or URL] [--sha256 <hex>] [--preview]" ;;
           *) src=$1; shift ;;
         esac
       done
       if [[ -z $src ]]; then
-        src=$(runtime_latest_url) || die "Couldn't find a runtime in Leyline's releases on GitHub. Give a file or URL instead."
+        src=$(runtime_latest_url $preview) || die "Couldn't find a runtime in Leyline's releases on GitHub. Give a file or URL instead."
       fi
       local cache=$HOME/Library/Caches/Leyline file
       mkdir -p "$cache" "$rd"
@@ -1901,7 +2340,9 @@ cmd_config() {
     fi
     return 0
   fi
-  [[ $k == (runtime|gptk|dxmt|dxvk|gstreamer) ]] || die "Settings are runtime, gptk, dxmt, dxvk and gstreamer, not '$k'."
+  [[ $k == (bottles|programs) ]] && k=${k}_dir
+  [[ $k == (runtime|gptk|dxmt|dxvk|gstreamer|kosmickrisp|bottles_dir|programs_dir|default_bottle) ]] ||
+    die "Settings are runtime, gptk, dxmt, dxvk, gstreamer, kosmickrisp, bottles, programs and default_bottle, not '$k'."
   if (( $# == 1 )); then json "$cfg" "$k" || exit 1; return; fi
   if [[ $v == --unset ]]; then $PLUTIL -remove "$k" "$cfg" 2>/dev/null || true; return; fi
   v=${v:a}
@@ -1910,6 +2351,9 @@ cmd_config() {
     gptk) [[ -f $v/external/libd3dshared.dylib ]] || die "$v isn't a Game Porting Toolkit folder: there's no external/libd3dshared.dylib in it." ;;
     dxmt) component_ok dxmt "$v" || die "$v isn't a DXMT build: it needs x86_64-windows/winemetal.dll and x86_64-unix/winemetal.so." ;;
     dxvk) component_ok dxvk "$v" || die "$v isn't a DXVK build: it needs x86_64-windows/d3d11.dll." ;;
+    bottles_dir|programs_dir) mkdir -p "$v" || die "Couldn't make $v." ;;
+    default_bottle) is_bottle "$v" || die "$v isn't a bottle." ;;
+    kosmickrisp) [[ -n $v/(lib/|)libvulkan_kosmickrisp*.dylib(#qN[1]) ]] || die "$v has no libvulkan_kosmickrisp.dylib." ;;
     gstreamer) component_ok gstreamer "$v" ||
       die "$v isn't a GStreamer build of Wine: it needs lib/wine/x86_64-unix/winegstreamer.so, lib/wine/x86_64-windows/winegstreamer.dll and lib64/gstreamer-1.0." ;;
   esac
@@ -1920,13 +2364,708 @@ cmd_config() {
 }
 
 # ---------------------------------------------------------------------------------------------
+# Components: the graphics and video layers, each kept in $LEYLINE_HOME/components/<name>-<version>.
+# Installing one also makes Leyline use it ('leyline config <name>' points at it).
 
+COMP_DIR=$LEYLINE_HOME/components
+# DXMT: 3Shain/dxmt's release, pinned to its SHA-256 (the same one GitHub publishes for the asset).
+DXMT_URL=https://github.com/3Shain/dxmt/releases/download/v0.81/dxmt-v0.81.tar.gz
+DXMT_SHA=476e59eccd974c3dc74510ea8a9d8d923684414ff1a67c3c76d919cc05eccbe3
+
+comp_version() {  # comp_version <name> <folder>: a version for the folder name
+  local f
+  case $1 in
+    gptk) f=$2/external/D3DMetal.framework/Versions/A/Resources/Info.plist
+          /usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$f" 2>/dev/null || print unknown ;;
+    dxmt|dxvk)
+      if [[ -f $2/VERSION ]]; then head -1 "$2/VERSION" | awk '{print $1}'; return; fi
+      local v; v=$(LC_ALL=C strings -n 5 "$2/x86_64-windows/d3d11.dll" 2>/dev/null | grep -E '^v[0-9]+\.[0-9]+' | head -1; true)
+      print -r -- "${v:-unknown}" ;;
+    gstreamer) [[ -f $2/VERSION ]] && head -1 "$2/VERSION" | awk '{print $1}' || print unknown ;;
+  esac
+}
+
+# comp_fetch <url> <sha256> <dest file>: download once into Leyline's cache, check, print the path.
+comp_fetch() {
+  local url=$1 sum=$2 f=$3
+  if [[ ! -f $f || $(shasum -a 256 "$f" | awk '{print $1}') != $sum ]]; then
+    print -u2 -r -- "Downloading $url ..."
+    /usr/bin/curl -fL --proto '=https' --progress-bar -o "$f.part" "$url" || { rm -f "$f.part"; die "Couldn't download $url" }
+    mv -f "$f.part" "$f"
+  fi
+  [[ $(shasum -a 256 "$f" | awk '{print $1}') == $sum ]] || { rm -f "$f"; die "${f:t} doesn't match its checksum. Not installed." }
+  print -r -- "$f"
+}
+
+# comp_place <name> <staged folder>: move a checked folder into place and use it.
+comp_place() {
+  local name=$1 src=$2 ver dest
+  component_ok "$name" "$src" || { rm -rf "${src:h}"; die "That isn't a $name build (its files aren't where Leyline expects them)." }
+  ver=$(comp_version "$name" "$src"); ver=${ver//[^A-Za-z0-9._-]/_}
+  dest=$COMP_DIR/$name-$ver
+  rm -rf "$dest"; mkdir -p "$COMP_DIR"; mv "$src" "$dest"
+  jset_config "$name" "$dest"
+  print -r -- "Installed $name $ver, and Leyline uses it from now on: $dest"
+}
+
+jset_config() {
+  local cfg=$LEYLINE_HOME/config.json
+  [[ -f $cfg ]] || { mkdir -p "$LEYLINE_HOME"; print -r -- '{"runtime":""}' >"$cfg" }
+  jset "$cfg" "$1" string "$2"
+}
+
+cmd_components() {
+  local sub=${1:-list}; (( $# )) && shift
+  case $sub in
+    list|show)
+      local c p tag
+      for c in gptk dxmt dxvk gstreamer; do
+        if p=$(component $c); then
+          tag=; [[ $p == *CrossOver.app/* ]] && tag="  (CrossOver's: install Leyline's own with 'leyline components install $c')"
+          printf "%-10s %-14s %s%s\n" $c "$(comp_version $c "$p")" "$p" "$tag"
+        else
+          printf "%-10s %-14s %s\n" $c "-" "not installed"
+        fi
+      done
+      local -a more; more=($COMP_DIR/(gptk|dxmt|dxvk|gstreamer)-*(N/))
+      if (( ${#more} > 1 )); then
+        print "\nInstalled versions (switch with: leyline components use <folder name>):"
+        for p in $more; do print -r -- "  ${p:t}"; done
+      fi ;;
+    install)
+      (( $# >= 1 )) || die "usage: leyline components install <gptk|dxmt|dxvk|gstreamer> [file, folder or URL]"
+      local name=$1 src=${2:-} tmp
+      mkdir -p "$COMP_DIR"; tmp=$(mktemp -d "$COMP_DIR/.install.XXXXXX") || die "Couldn't write to $COMP_DIR."
+      case $name in
+        gptk)
+          [[ -n $src ]] || { rm -rf "$tmp"; die "D3DMetal comes from Apple. Download 'Evaluation environment for Windows games' from developer.apple.com/download/all (free Apple ID), then: leyline components install gptk <the .dmg>" }
+          src=${src:a}; local mnt="" lib
+          if [[ $src == *.dmg ]]; then
+            [[ -f $src ]] || { rm -rf "$tmp"; die "No such file: $src" }
+            mnt=$(/usr/bin/hdiutil attach -nobrowse -readonly -noautoopen "$src" 2>/dev/null | awk -F'\t' '/\/Volumes\//{print $NF; exit}')
+            [[ -n $mnt ]] || { rm -rf "$tmp"; die "Couldn't open ${src:t}." }
+            lib=$mnt/redist/lib
+          elif [[ -d $src/redist/lib ]]; then lib=$src/redist/lib
+          else lib=$src; fi
+          if [[ ! -f $lib/external/libd3dshared.dylib ]]; then
+            [[ -n $mnt ]] && /usr/bin/hdiutil detach -quiet "$mnt"
+            rm -rf "$tmp"; die "${src:t} isn't Apple's evaluation environment for Windows games: there's no redist/lib/external/libd3dshared.dylib in it."
+          fi
+          /usr/bin/ditto "$lib" "$tmp/gptk"
+          [[ -n $mnt ]] && /usr/bin/hdiutil detach -quiet "$mnt"
+          comp_place gptk "$tmp/gptk" ;;
+        dxmt)
+          local f
+          if [[ -z $src ]]; then
+            mkdir -p "$HOME/Library/Caches/Leyline"
+            f=$(comp_fetch "$DXMT_URL" "$DXMT_SHA" "$HOME/Library/Caches/Leyline/${DXMT_URL:t}") || { rm -rf "$tmp"; exit 1 }
+          else f=${src:a}; fi
+          if [[ -d $f ]]; then /usr/bin/ditto "$f" "$tmp/dxmt"
+          else
+            /usr/bin/tar -xf "$f" -C "$tmp" || { rm -rf "$tmp"; die "${f:t} isn't a DXMT release." }
+            local -a top; top=($tmp/*(N/)); (( ${#top} == 1 )) || { rm -rf "$tmp"; die "${f:t} isn't a DXMT release." }
+            mv "${top[1]}" "$tmp/dxmt"
+          fi
+          # Leyline runs x86_64 Wine: the arm64 halves aren't used.
+          rm -rf "$tmp/dxmt/"aarch64-*(N)
+          comp_place dxmt "$tmp/dxmt"
+          [[ -z $src ]] && rm -f "$f" ;;
+        dxvk|gstreamer)
+          [[ -n $src ]] || { rm -rf "$tmp"; die "usage: leyline components install $name <folder or .tar.xz> (build one with launcher/build-$name.sh)" }
+          src=${src:a}
+          if [[ -d $src ]]; then /usr/bin/ditto "$src" "$tmp/$name"
+          else
+            /usr/bin/tar -xf "$src" -C "$tmp" || { rm -rf "$tmp"; die "${src:t} isn't a $name package." }
+            local -a top; top=($tmp/*(N/)); (( ${#top} == 1 )) || { rm -rf "$tmp"; die "${src:t} isn't a $name package." }
+            mv "${top[1]}" "$tmp/$name"
+          fi
+          comp_place $name "$tmp/$name" ;;
+        *) rm -rf "$tmp"; die "Components are gptk (D3DMetal), dxmt, dxvk and gstreamer, not '$name'." ;;
+      esac
+      rm -rf "$tmp" ;;
+    use)
+      (( $# == 1 )) || die "usage: leyline components use <folder name, like gptk-3.0>"
+      local d=$COMP_DIR/$1 name=${1%%-*}
+      [[ $1 != */* && -d $d ]] && component_ok "$name" "$d" || die "There's no component called '$1'. See them with: leyline components"
+      jset_config "$name" "$d"; print -r -- "Leyline uses $1 from now on." ;;
+    remove|rm)
+      (( $# == 1 )) || die "usage: leyline components remove <folder name, like gptk-3.0>"
+      local d=$COMP_DIR/$1 name=${1%%-*}
+      [[ $1 != */* && -d $d && $1 == (gptk|dxmt|dxvk|gstreamer)-* ]] || die "There's no component called '$1'. See them with: leyline components"
+      [[ $(json "$LEYLINE_HOME/config.json" "$name" "") != ${d:A} && $(json "$LEYLINE_HOME/config.json" "$name" "") != $d ]] ||
+        die "$1 is in use. Switch first: leyline components use <another>"
+      rm -rf "$d" && print -r -- "Removed $1." ;;
+    *) die "usage: leyline components [list | install <name> [file, folder or URL] | use <folder name> | remove <folder name>]" ;;
+  esac
+}
+
+# ---------------------------------------------------------------------------------------------
+
+# --- Ratings ---------------------------------------------------------------------------------
+# The community's compatibility ratings: ratings/ratings.json in Leyline's repo, made from accepted
+# compatibility reports. 'rate' opens a report already filled in; 'ratings' reads the shared list.
+RATINGS_URL=${LEYLINE_RATINGS_URL:-https://raw.githubusercontent.com/leylinehq/leyline/main/ratings/ratings.json}
+REPORT_URL=https://github.com/leylinehq/leyline/issues/new
+
+# ratings_file [--refresh]: the shared ratings, downloaded at most once a day.
+ratings_file() {
+  local c=$HOME/Library/Caches/Leyline/ratings.json
+  if [[ $RATINGS_URL != https://* ]]; then print -r -- "${RATINGS_URL#file://}"; return 0; fi
+  if [[ ${1:-} == --refresh || ! -f $c || -n $c(#qN.mh+24) ]]; then
+    mkdir -p "${c:h}"
+    /usr/bin/curl -fsSL --proto '=https' --max-time 20 -o "$c.part" "$RATINGS_URL" 2>/dev/null && mv -f "$c.part" "$c"
+    rm -f "$c.part"
+  fi
+  [[ -f $c ]] && print -r -- "$c"
+}
+
+# community_rating <ratings file> <name> <steam appid>: "rating<TAB>reports<TAB>backend" for a game.
+community_rating() {
+  local f=$1 name=${(L)2} appid=$3 i n a
+  for (( i = 0; ; i++ )); do
+    n=$(json "$f" "games.$i.name") || return 1
+    a=$(json "$f" "games.$i.steam_appid" "")
+    if [[ -n $appid && $a == $appid ]] || [[ ${(L)n} == $name ]]; then
+      print -r -- "$(json "$f" "games.$i.rating" untested)	$(json "$f" "games.$i.reports" 0)	$(json "$f" "games.$i.backend" "")"
+      return 0
+    fi
+  done
+}
+
+# ratings [<id>] [--refresh]: every rated game, or one game's community rating (exit 3: not rated).
+cmd_ratings() {
+  local id="" refresh=""
+  while (( $# )); do case $1 in --refresh) refresh=--refresh ;; -*) die "usage: leyline ratings [<id>] [--refresh]" ;; *) id=$1 ;; esac; shift; done
+  local f; f=$(ratings_file $refresh) || die "Couldn't get the ratings from $RATINGS_URL."
+  if [[ -n $id ]]; then
+    local gf; gf=$(game_file "$id") || exit 1
+    local r; r=$(community_rating "$f" "$(json "$gf" name "$id")" "$(json "$gf" steam_appid "")") || {
+      print -r -- "No community rating for $(json "$gf" name "$id") yet. Rate it: leyline rate $id"; exit 3 }
+    print -r -- "$r"; return 0
+  fi
+  local i n
+  for (( i = 0; ; i++ )); do
+    n=$(json "$f" "games.$i.name") || break
+    printf "%-10s %3s report(s)  %-9s %s\n" "$(json "$f" "games.$i.rating" untested)" "$(json "$f" "games.$i.reports" 0)" "$(json "$f" "games.$i.backend" "")" "$n"
+  done
+  (( i )) || print "No ratings yet."
+}
+
+# urlencode <text>
+urlencode() {
+  local s=$1 out="" c i
+  local LC_ALL=C
+  for (( i = 1; i <= ${#s}; i++ )); do
+    c=$s[i]
+    case $c in [A-Za-z0-9._~-]) out+=$c ;; *) out+=$(printf '%%%02X' "'$c") ;; esac
+  done
+  print -r -- "$out"
+}
+
+# rate <id> [flawless|playable|tweaks|broken]: set the game's rating, and open a compatibility report
+# for it on GitHub, filled in (game, rating, backend, settings, versions, Mac). Nothing is sent until
+# you submit it there, and no file paths or account names are in it.
+cmd_rate() {
+  (( $# >= 1 && $# <= 2 )) || die "usage: leyline rate <id> [flawless|playable|tweaks|broken]"
+  local f; f=$(game_file "$1") || exit 1
+  [[ -n ${2:-} ]] && apply_setting "$f" rating "$2"
+  local name rating backend appid
+  name=$(json "$f" name "$1"); rating=$(json "$f" rating untested); backend=$(json "$f" backend d3dmetal)
+  appid=$(json "$f" steam_appid "")
+  [[ $rating != untested ]] || die "Rate it first: leyline rate $1 flawless|playable|tweaks|broken"
+  local -A rtext=(flawless "Flawless: runs perfectly with default settings" playable "Playable: runs well, minor issues"
+                  tweaks "Needs tweaks: runs only with specific settings or workarounds" broken "Broken: doesn't run or can't be played")
+  local -A btext=(d3dmetal D3DMetal dxmt DXMT dxvk DXVK wined3d wined3d auto Automatic)
+  local rt wine="" mac
+  rt=$(json "$LEYLINE_HOME/config.json" runtime "" 2>/dev/null)
+  [[ -x $rt/bin/wine ]] && wine=$("$rt/bin/wine" --version 2>/dev/null)
+  [[ $wine == wine-[0-9]##(.[0-9]##)#(-[A-Za-z0-9.]##)# ]] || wine=""   # a version, nothing else
+  mac="$(sysctl -n hw.model 2>/dev/null) ($(sysctl -n machdep.cpu.brand_string 2>/dev/null)), macOS $(sw_vers -productVersion)"
+  # Settings changed from Leyline's defaults (no paths).
+  local notes="Settings: " k v
+  for k in fps_limit hud game_mode msync shader_compiler windows_version retina dpi virtual_desktop video dlss avx vulkan; do
+    v=$(json "$f" "options.$k" "") && [[ -n $v ]] && notes+="$k=$v "
+  done
+  notes+=$'\n\n(What you saw: glitches, performance, anti-cheat, voice chat.)'
+  local url="$REPORT_URL?template=compatibility_report.yml&labels=compatibility"
+  url+="&title=$(urlencode "[Game] $name")&game=$(urlencode "$name")&rating=$(urlencode "${rtext[$rating]}")"
+  url+="&backend=$(urlencode "${btext[$backend]:-Other}")&mac=$(urlencode "$mac")&notes=$(urlencode "$notes")"
+  url+="&leyline=$(urlencode "Leyline $VERSION${wine:+, $wine}")"
+  [[ -n $appid ]] && url+="&steam_appid=$appid"
+  print -r -- "$url"
+  [[ -n ${LEYLINE_NO_OPEN:-} ]] || /usr/bin/open "$url"
+}
+
+# --- Mac integration ---------------------------------------------------------------------------
+# Opening Windows files from Finder, Mac apps for a bottle's Start Menu, launchers for games, recent
+# files, printing, caches, updates and a health check.
+
+LEYLINE_SELF=${0:A}
+PROGRAMS_DIR=${$(json "$LEYLINE_HOME/config.json" programs_dir "" 2>/dev/null):-$HOME/Applications/Leyline}
+RECENT_FILE=$LEYLINE_HOME/recent
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+
+# support_root: the folder Wine knows as CX_ROOT (Leyline's Wine is CrossOver's source, which looks there).
+#   bin/cxps2pdf             Wine's spooler turns print jobs into PDF with it: macOS 14 and later print
+#                            only PDF, and Wine's printing writes PostScript.
+#   ../../Resources/exeIcon.icns   the Dock icon for a program that has none of its own.
+support_root() {
+  local base=$LEYLINE_HOME/support root
+  root=$base/Contents/SharedSupport/Leyline
+  if [[ ! -x $root/bin/cxps2pdf || $root/bin/cxps2pdf -ot $LEYLINE_SELF ]]; then
+    mkdir -p "$root/bin" "$base/Contents/Resources" || return 1
+    cat >| "$root/bin/cxps2pdf" <<'EOF'
+#!/bin/sh
+# Leyline: Wine's print spooler calls this to turn a print job (PostScript) into PDF.
+#   cxps2pdf <in.ps> <out.pdf>
+[ -x /usr/bin/pstopdf ] && /usr/bin/pstopdf "$1" -o "$2" && exit 0
+for gs in "$LEYLINE_GS" "$HOME/Library/Application Support/Leyline/components/ghostscript/bin/gs" \
+          /opt/homebrew/bin/gs /usr/local/bin/gs; do
+  if [ -n "$gs" ] && [ -x "$gs" ]; then
+    exec "$gs" -q -dNOPAUSE -dBATCH -dSAFER -sDEVICE=pdfwrite -sOutputFile="$2" "$1"
+  fi
+done
+echo "Leyline: printing needs Ghostscript to turn the print job into PDF. Install it with: brew install ghostscript" >&2
+exit 1
+EOF
+    chmod +x "$root/bin/cxps2pdf"
+    local icon; for icon in ${LEYLINE_SELF:h}/Leyline.icns ${LEYLINE_SELF:h:h:h}/brand/icon/Leyline.icns; do
+      [[ -f $icon ]] && { cp -f "$icon" "$base/Contents/Resources/exeIcon.icns"; break }
+    done
+  fi
+  print -r -- "$root"
+}
+
+# rosetta_ok: Leyline's Wine is x86_64, so on Apple silicon it needs Rosetta.
+rosetta_ok() {
+  [[ $(/usr/bin/uname -m) == arm64 ]] || return 0
+  /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null
+}
+need_rosetta() {
+  rosetta_ok || die "Rosetta isn't installed, and Leyline's Wine needs it on Apple silicon. Install it with:
+  softwareupdate --install-rosetta --agree-to-license"
+}
+
+# recent_add <bottle> <file>: remember a program or document opened with 'leyline start'.
+recent_add() {
+  mkdir -p "$LEYLINE_HOME"
+  local line="$(date +%s)	$1	$2" old=""
+  [[ -f $RECENT_FILE ]] && old=$(awk -F'\t' -v f="$2" '$3 != f' "$RECENT_FILE")
+  { print -r -- "$line"; if [[ -n $old ]]; then print -r -- "$old"; fi } | head -20 >| "$RECENT_FILE.tmp" &&
+    mv -f "$RECENT_FILE.tmp" "$RECENT_FILE"
+}
+
+# bottle_of <file>: the bottle a Mac path is inside, if any.
+bottle_of() {
+  local p=${1:A}
+  while [[ $p != / ]]; do
+    is_bottle "$p" && { print -r -- "$p"; return 0 }
+    p=${p:h}
+  done
+  return 1
+}
+
+# start [--bottle <name>] [--wait] <file or C:\path> [args...]
+# Run a Windows program, installer (.msi), shortcut (.lnk) or document in a bottle, the way
+# double-clicking it in Windows would. The bottle: --bottle, else the one the file is inside, else the
+# default bottle (made if there isn't one).
+cmd_start() {
+  local name="" wait=0 with=""
+  while (( $# )); do
+    case $1 in
+      --bottle) (( $# >= 2 )) || die "--bottle needs a name."; name=$2; shift 2 ;;
+      --wait) wait=1; shift ;;
+      --with) (( $# >= 2 )) || die "--with needs a program."; with=$2; shift 2 ;;
+      --) shift; break ;;
+      -*) die "usage: leyline start [--bottle <name>] [--wait] [--with <program>] <program.exe|.msi|.lnk|document> [arguments]" ;;
+      *) break ;;
+    esac
+  done
+  (( $# )) || die "usage: leyline start [--bottle <name>] [--wait] <program.exe|.msi|.lnk|document> [arguments]"
+  local file=$1; shift
+  local d target winpath=0
+  [[ $file == [A-Za-z]:[\\/]* ]] && winpath=1
+  if (( ! winpath )); then [[ -e $file ]] || die "No such file: $file"; file=${file:A}; fi
+  if [[ -n $name ]]; then d=$(need_bottle "$name") || exit 1
+  elif (( ! winpath )) && d=$(bottle_of "$file"); then :
+  else
+    d=$(default_bottle)
+    if ! is_bottle "$d"; then
+      print -u2 -r -- "Making the default bottle first ..."
+      cmd_bottle new "${d:t}" >/dev/null || exit 1
+      d=$(default_bottle)
+    fi
+  fi
+  need_rosetta
+  local rt; rt=$(bottle_runtime) || exit 1
+  local cxroot; cxroot=$(support_root)
+  mkdir -p "$LOG_DIR"
+  local log="$LOG_DIR/start-${${file:t}//[^A-Za-z0-9._-]/_}-$(date +%Y%m%d-%H%M%S).log"
+  local -a cmd
+  # --with: open the document with that program (a Mac file is Z:\ and its path in Windows).
+  if [[ -n $with ]]; then
+    local doc=$file; (( winpath )) || doc="Z:${file//\//\\}"
+    cmd=(start /wait "$with" "$doc" "$@")
+  elif (( winpath )); then cmd=(start /wait "$file" "$@")
+  else
+    cmd=(start /wait /unix "$file" "$@")
+    # A program runs from its own folder, as it would on Windows.
+    [[ $file == *.(#i)(exe|bat|com) ]] && cd "${file:h}" 2>/dev/null
+  fi
+  recent_add "$d" "$file"
+  print -u2 -r -- "Starting ${file:t} in ${d:t} ..."
+  if (( wait )); then
+    WINEPREFIX=$d CX_ROOT=$cxroot WINEDLLOVERRIDES="mscoree,mshtml=" "$rt/bin/wine" "${cmd[@]}" >>"$log" 2>&1
+  else
+    WINEPREFIX=$d CX_ROOT=$cxroot WINEDLLOVERRIDES="mscoree,mshtml=" nohup "$rt/bin/wine" "${cmd[@]}" >>"$log" 2>&1 </dev/null &!
+  fi
+  print -r -- "$log"
+}
+
+# recent [clear]: programs and documents opened with 'leyline start', newest first.
+cmd_recent() {
+  case ${1:-} in
+    clear) rm -f "$RECENT_FILE"; print "Cleared the recent list." ;;
+    --json)
+      local t b f first=1
+      print -n "["
+      [[ -f $RECENT_FILE ]] && while IFS=$'\t' read -r t b f; do
+        (( first )) || print -n ","; first=0
+        print -rn -- "{\"time\":$t,\"bottle\":$(json_str "$b"),\"file\":$(json_str "$f")}"
+      done <"$RECENT_FILE"
+      print "]" ;;
+    "")
+      [[ -s $RECENT_FILE ]] || { print "Nothing opened yet. Open a Windows file with: leyline start <file>"; return 0 }
+      local t b f
+      while IFS=$'\t' read -r t b f; do
+        printf "%s  %-14s %s\n" "$(date -r "$t" '+%Y-%m-%d %H:%M')" "${b:t}" "$f"
+      done <"$RECENT_FILE" ;;
+    *) die "usage: leyline recent [clear | --json]" ;;
+  esac
+}
+json_str() { local s=${1//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\t'/\\t}; s=${s//$'\n'/\\n}; print -rn -- "\"$s\"" }
+
+# make_mac_app <app path> <name> <run script body> <icon png or icns, or ""> [extensions...]
+# A small Mac app (an AppleScript applet, so Finder can hand it documents) that runs one script with
+# the files it's given; Finder, Spotlight, Launchpad and the Dock all see it. With extensions, it also
+# offers to open those document types (Finder's Open With).
+make_mac_app() {
+  local app=$1 name=$2 body=$3 icon=$4; shift 4
+  local -a exts; exts=("$@")
+  rm -rf "$app"; mkdir -p "${app:h}" || return 1
+  /usr/bin/osacompile -o "$app" \
+    -e 'on run' -e 'do shell script quoted form of (POSIX path of (path to me) & "Contents/Resources/run") & " >/dev/null 2>&1 &"' -e 'end run' \
+    -e 'on open theFiles' -e 'set args to ""' \
+    -e 'repeat with f in theFiles' -e 'set args to args & " " & quoted form of POSIX path of f' -e 'end repeat' \
+    -e 'do shell script quoted form of (POSIX path of (path to me) & "Contents/Resources/run") & args & " >/dev/null 2>&1 &"' \
+    -e 'end open' >/dev/null 2>&1 || return 1
+  print -r -- "#!/bin/zsh
+# Made by Leyline. Remade by 'leyline programs <bottle> rebuild' or 'leyline launcher <id>'.
+$body" >| "$app/Contents/Resources/run"
+  chmod +x "$app/Contents/Resources/run"
+  local res=$app/Contents/Resources plist=$app/Contents/Info.plist
+  if [[ -n $icon && -f $icon ]]; then
+    if [[ $icon == *.icns ]]; then cp -f "$icon" "$res/applet.icns"
+    else
+      # sips makes an .icns from a square image; pad other shapes first so nothing is stretched.
+      local sq=$res/.square.png w h sz
+      w=$(sips -g pixelWidth "$icon" 2>/dev/null | awk '/pixelWidth/ {print $2}'); h=$(sips -g pixelHeight "$icon" 2>/dev/null | awk '/pixelHeight/ {print $2}')
+      sz=$(( w > h ? w : h )); (( sz < 256 )) && sz=256
+      sips -s format png -Z $sz "$icon" --out "$sq" >/dev/null 2>&1 && sips -p $sz $sz "$sq" --out "$sq" >/dev/null 2>&1 &&
+        sips -s format icns "$sq" --out "$res/applet.icns" >/dev/null 2>&1
+      rm -f "$sq"
+    fi
+  fi
+  rm -f "$res/Assets.car"   # (an applet's default icon; without it, applet.icns shows)
+  /usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" "$plist" >/dev/null 2>&1
+  $PLUTIL -replace CFBundleName -string "$name" "$plist"
+  $PLUTIL -replace CFBundleIdentifier -string "org.leyline.app.$(print -rn -- "$app" | shasum | cut -c1-12)" "$plist"
+  $PLUTIL -replace LSUIElement -bool YES "$plist"
+  $PLUTIL -remove CFBundleDocumentTypes "$plist" 2>/dev/null
+  if (( ${#exts} )); then
+    local e i=0
+    /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes array" -c "Add :CFBundleDocumentTypes:0 dict" \
+      -c "Add :CFBundleDocumentTypes:0:CFBundleTypeName string $name document" \
+      -c "Add :CFBundleDocumentTypes:0:CFBundleTypeRole string Editor" \
+      -c "Add :CFBundleDocumentTypes:0:LSHandlerRank string Alternate" \
+      -c "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions array" "$plist" >/dev/null
+    for e in $exts; do /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions:$i string ${e#.}" "$plist" >/dev/null; (( i++ )); done
+  fi
+  /usr/bin/codesign --force -s - "$app" >/dev/null 2>&1
+  [[ -x $LSREGISTER ]] && $LSREGISTER -f "$app" >/dev/null 2>&1
+  return 0
+}
+
+# Shell-quote for the generated run scripts.
+shq() { print -rn -- "${(qq)1}" }
+
+# menu_scan <bottle>: every Start Menu and desktop shortcut in the bottle, one per line:
+#   <shortcut C:\ path>\t<target C:\ path>\t<icon name>
+# Leyline's Wine is CrossOver's source, whose menu builder can list them (and extracts each icon to
+# <bottle>/windata/cxmenu/icons/hicolor/<size>/apps/<icon name>.png).
+menu_scan() {
+  local d=$1
+  bottle_wine "$d" winemenubuilder --cx-dump-menus --cx-all-menus 2>/dev/null | tr -d '\r' | awk '
+    function val(s) { sub(/^"[^"]*"="/, "", s); sub(/"$/, "", s); gsub(/\\\\/, "\\", s); return s }
+    /^\[.*\]$/ { if (link != "") print link "\t" path "\t" icon "\t" menu; link = substr($0, 2, length($0) - 2); path = icon = menu = ""; next }
+    /^"Path"=/   { path = val($0) }
+    /^"Icon"=/   { icon = val($0) }
+    /^"IsMenu"=/ { menu = val($0) }
+    END { if (link != "") print link "\t" path "\t" icon "\t" menu }'
+  WINEPREFIX=$d "$(bottle_runtime)/bin/wineserver" -w 2>/dev/null
+  return 0
+}
+
+# menu_icon <bottle> <icon name>: the largest PNG extracted for it.
+menu_icon() {
+  local -a c; c=($1/windata/cxmenu/icons/hicolor/*/apps/$2.png(N))
+  (( ${#c} )) || return 1
+  local best="" bw=0 f w
+  for f in $c; do w=${${f:h:h:t}%%x*}; (( w > bw )) && { bw=$w; best=$f }; done
+  print -r -- "$best"
+}
+
+# assoc_scan <bottle>: the file types Windows programs in the bottle registered, one per line:
+#   <extension>\t<type name>\t<program C:\ path>
+# Wine's own handlers (anything in C:\windows) are left out.
+assoc_scan() {
+  local d=$1 tmp=$1/drive_c/windows/temp/leyline-hkcr.reg
+  mkdir -p "${tmp:h}"
+  bottle_wine "$d" reg export HKEY_CLASSES_ROOT 'C:\windows\temp\leyline-hkcr.reg' /y >/dev/null 2>&1 || return 0
+  iconv -f UTF-16 -t UTF-8 "$tmp" 2>/dev/null | tr -d '\r' | awk '
+    function unq(s) { sub(/^@="/, "", s); sub(/"$/, "", s); gsub(/\\\\/, "\\", s); gsub(/\\"/, "\"", s); return s }
+    /^\[/ { key = substr($0, 2, length($0) - 2); sub(/^HKEY_CLASSES_ROOT\\/, "", key); next }
+    /^@="/ {
+      v = unq($0)
+      if (key ~ /^\.[^\\]+$/) ext[key] = v
+      else if (key !~ /\\/) tname[tolower(key)] = v
+      else if (tolower(key) ~ /\\shell\\open\\command$/) { k = tolower(key); sub(/\\shell\\open\\command$/, "", k); cmd[k] = v }
+    }
+    END {
+      for (e in ext) {
+        t = tolower(ext[e]); c = cmd[t]; if (c == "") continue
+        if (c ~ /^"/) { sub(/^"/, "", c); sub(/".*/, "", c) } else sub(/ .*/, "", c)
+        if (tolower(c) ~ /^c:\\windows\\/ || tolower(c) ~ /^c:\\program files\\windows nt\\/ || tolower(c) ~ /^%systemroot%/ || c !~ /\\/) continue
+        n = tname[t]; if (n == "") n = ext[e]
+        print substr(e, 2) "\t" n "\t" c
+      }
+    }' | sort
+  rm -f "$tmp"
+}
+
+# programs <bottle> [list | rebuild | clear | open]: Mac apps for the programs in a bottle's Start
+# Menu, in $PROGRAMS_DIR/<bottle>. Each opens its program in the bottle, and offers to open the file
+# types that program handles in Windows.
+cmd_programs() {
+  (( $# >= 1 )) || die "usage: leyline programs <bottle> [list | rebuild | clear | open]"
+  local d; d=$(need_bottle "$1") || exit 1
+  local dir=$PROGRAMS_DIR/${d:t}
+  case ${2:-list} in
+    list)
+      local -a lnks; local base
+      for base in "$d/drive_c/ProgramData/Microsoft/Windows/Start Menu" "$d"/drive_c/users/*/AppData/Roaming/Microsoft/Windows/"Start Menu"(N/); do
+        [[ -d $base ]] && lnks+=("$base"/**/*.(#i)lnk(N.))
+      done
+      (( ${#lnks} )) || { print "No programs in ${d:t}'s Start Menu yet."; return 0 }
+      local l; for l in $lnks; do print -r -- "${${l:t}%.*}	${l#$d/drive_c/}"; done | sort -u
+      [[ -d $dir ]] && print -r -- "(Mac apps for them: $dir)" ;;
+    rebuild)
+      print -u2 -r -- "Reading ${d:t}'s Start Menu ..."
+      local -a menus; menus=(${(f)"$(menu_scan "$d")"})
+      # Which file types each program opens (by its C:\ path, any case).
+      local -A exts; local line e tn prog
+      for line in ${(f)"$(assoc_scan "$d")"}; do
+        IFS=$'\t' read -r e tn prog <<<"$line"; exts[${(L)prog}]+=" $e"
+      done
+      rm -rf "$dir"; mkdir -p "$dir"
+      local n=0 link target iconname ismenu name icon app
+      for line in $menus; do
+        IFS=$'\t' read -r link target iconname ismenu <<<"$line"
+        [[ $ismenu == 1 && -n $link ]] || continue
+        name=${${link##*\\}%.*}
+        # Uninstallers, readmes and web links stay in Windows' Start Menu.
+        [[ ${(L)name} == *(uninstall|readme|read me|help|manual|website)* || ${(L)link} != *.lnk ]] && continue
+        icon=$(menu_icon "$d" "$iconname") || icon=""
+        app=$dir/${name//\//-}.app
+        make_mac_app "$app" "$name" "if (( \$# )); then
+  for f; do $(shq "$LEYLINE_SELF") start --bottle $(shq "$d") --with $(shq "$target") \"\$f\"; done
+else
+  exec $(shq "$LEYLINE_SELF") start --bottle $(shq "$d") $(shq "$link")
+fi" \
+          "$icon" ${=exts[${(L)target}]:-} && (( n++ ))
+      done
+      (( n )) || { print "No programs in ${d:t}'s Start Menu to make apps for."; return 0 }
+      print -r -- "Made $n Mac app(s) in $dir. They're in Spotlight and Launchpad too." ;;
+    clear)
+      [[ -d $dir ]] || { print "There are no Mac apps for ${d:t}."; return 0 }
+      local a; for a in $dir/*.app(N/); do [[ -x $LSREGISTER ]] && $LSREGISTER -u "$a" >/dev/null 2>&1; done
+      rm -rf "$dir" && print -r -- "Removed the Mac apps for ${d:t}. The programs stay in the bottle." ;;
+    open) mkdir -p "$dir"; /usr/bin/open -- "$dir" ;;
+    *) die "usage: leyline programs <bottle> [list | rebuild | clear | open]" ;;
+  esac
+}
+
+# associations <bottle>: which Windows program in the bottle opens which file types. Mac apps made by
+# 'programs <bottle> rebuild' offer to open those types (Finder: Open With).
+cmd_associations() {
+  (( $# == 1 )) || die "usage: leyline associations <bottle>"
+  local d; d=$(need_bottle "$1") || exit 1
+  local out; out=$(assoc_scan "$d")
+  [[ -n $out ]] || { print "No Windows program in ${d:t} has registered a file type."; return 0 }
+  local e tn prog
+  print -r -- "$out" | while IFS=$'\t' read -r e tn prog; do printf ".%-10s %-28s %s\n" "$e" "$tn" "$prog"; done
+}
+
+# launcher <id> [folder]: a Mac app that starts the game (CrossOver's "Save Command as Launcher").
+# Default folder: $PROGRAMS_DIR/Games. Put it in the Dock or open it from Spotlight.
+cmd_launcher() {
+  (( $# >= 1 && $# <= 2 )) || die "usage: leyline launcher <id> [folder]"
+  local f; f=$(game_file "$1") || exit 1
+  local name; name=$(json "$f" name "$1")
+  local dir=${2:-$PROGRAMS_DIR/Games}; dir=${dir:a}
+  local art; art=$(json "$f" art "")
+  local app=$dir/${name//\//-}.app
+  make_mac_app "$app" "$name" "exec $(shq "$LEYLINE_SELF") run $(shq "$1") --detach" "$art" || die "Couldn't make $app."
+  print -r -- "$app"
+}
+
+# cache [clear]: what Leyline has downloaded (installers, runtimes, components). All of it can be
+# downloaded again.
+cmd_cache() {
+  local c=$HOME/Library/Caches/Leyline
+  case ${1:-} in
+    "")
+      [[ -d $c ]] && (( ${#${:-$c/*(N)}} )) || { print "The download cache is empty."; return 0 }
+      du -sh "$c" | awk '{print "Download cache: " $1}'; print -r -- "  $c"
+      local x; for x in $c/*(N); do printf "  %-8s %s\n" "$(du -sh "$x" | awk '{print $1}')" "${x:t}"; done ;;
+    clear)
+      [[ -d $c ]] || { print "The download cache is empty."; return 0 }
+      local size; size=$(du -sh "$c" | awk '{print $1}')
+      rm -rf "$c" && print "Cleared the download cache ($size)." ;;
+    *) die "usage: leyline cache [clear]" ;;
+  esac
+}
+
+# version_newer <a> <b>: a is a later version than b (0.3.0 vs 0.2.1; -preview etc. sort before release).
+version_newer() {
+  local a=${1#v} b=${2#v}
+  [[ $a == $b ]] && return 1
+  [[ $(printf '%s\n%s\n' "${a%%-*}" "${b%%-*}" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1) == ${a%%-*} ]] || return 1
+  [[ ${a%%-*} != ${b%%-*} ]] && return 0
+  [[ $a != *-* && $b == *-* ]]   # same number: the release beats its preview
+}
+is_preview_tag() { [[ ${(L)1} == *-(preview|beta|rc|alpha)* ]] }
+
+# latest_release [preview]: "<tag>\t<zip url>\t<sums url>" of the newest Leyline release (previews too
+# with preview). Draft releases are skipped.
+latest_release() {
+  local list; list=$(mktemp "${TMPDIR:-/tmp}/leyline-releases.XXXXXX") || return 1
+  /usr/bin/curl -fsSL --proto '=https' --max-time 30 -H 'Accept: application/vnd.github+json' -o "$list" "$RUNTIME_RELEASES" ||
+    { rm -f "$list"; return 1 }
+  local i j tag name zip sums best="" btag=""
+  for (( i = 0; i < 20; i++ )); do
+    tag=$(json "$list" "$i.tag_name") || break
+    [[ $(json "$list" "$i.draft" false) == false ]] || continue
+    [[ ${1:-} == preview ]] || ! is_preview_tag "$tag" || continue
+    zip="" sums=""
+    for (( j = 0; ; j++ )); do
+      name=$(json "$list" "$i.assets.$j.name") || break
+      [[ $name == Leyline-*.zip ]] && zip=$(json "$list" "$i.assets.$j.browser_download_url")
+      [[ $name == SHA256SUMS ]] && sums=$(json "$list" "$i.assets.$j.browser_download_url")
+    done
+    [[ -n $zip ]] || continue
+    if [[ -z $btag ]] || version_newer "$tag" "$btag"; then btag=$tag; best="$tag	$zip	$sums"; fi
+  done
+  rm -f "$list"
+  [[ -n $best ]] && print -r -- "$best"
+}
+
+# update [--preview] [--install]: is there a newer Leyline? --install puts it in place of this one.
+cmd_update() {
+  local preview="" install=0
+  while (( $# )); do
+    case $1 in
+      --preview) preview=preview ;; --install) install=1 ;;
+      *) die "usage: leyline update [--preview] [--install]" ;;
+    esac; shift
+  done
+  local rel; rel=$(latest_release $preview) || die "Couldn't reach Leyline's releases on GitHub."
+  local tag zip sums; IFS=$'\t' read -r tag zip sums <<<"$rel"
+  if ! version_newer "$tag" "$VERSION"; then
+    print -r -- "Leyline $VERSION is up to date${preview:+ (previews included)}."; return 0
+  fi
+  print -r -- "Leyline ${tag#v} is out (you have $VERSION): https://github.com/leylinehq/leyline/releases/tag/$tag"
+  (( install )) || { print "Install it with: leyline update --install${preview:+ --preview}"; return 0 }
+  # The app this CLI belongs to, else ~/Applications/Leyline.app.
+  local app=${LEYLINE_SELF:h:h:h}
+  [[ $app == *.app && -d $app/Contents/MacOS ]] || app=$HOME/Applications/Leyline.app
+  local tmp; tmp=$(mktemp -d "${TMPDIR:-/tmp}/leyline-update.XXXXXX") || exit 1
+  print -u2 -r -- "Downloading ${zip:t} ..."
+  /usr/bin/curl -fL --proto '=https' --progress-bar -o "$tmp/${zip:t}" "$zip" || { rm -rf "$tmp"; die "Couldn't download $zip" }
+  if [[ -n $sums ]]; then
+    local want; want=$(/usr/bin/curl -fsSL --proto '=https' "$sums" | awk -v f="${zip:t}" '$2 == f || $2 == "*" f {print $1; exit}')
+    [[ -n $want && $(shasum -a 256 "$tmp/${zip:t}" | awk '{print $1}') == $want ]] ||
+      { rm -rf "$tmp"; die "${zip:t} doesn't match the release's SHA256SUMS. Not installed." }
+  fi
+  /usr/bin/ditto -x -k "$tmp/${zip:t}" "$tmp/x" || { rm -rf "$tmp"; die "${zip:t} isn't a zip." }
+  local new; new=($tmp/x/**/Leyline.app(N/[1]))
+  [[ -n $new ]] || { rm -rf "$tmp"; die "There's no Leyline.app in ${zip:t}." }
+  if [[ -d $app ]]; then
+    /usr/bin/osascript -e "tell application \"Finder\" to delete POSIX file \"$app\"" >/dev/null 2>&1 || rm -rf "$app"
+  fi
+  mkdir -p "${app:h}" && mv "$new" "$app" || { rm -rf "$tmp"; die "Couldn't put the new Leyline at $app." }
+  rm -rf "$tmp"
+  print -r -- "Installed Leyline ${tag#v} at $app. (The old one is in the Trash.)"
+}
+
+# screenshare: how to let Windows apps (Discord, Zoom, Teams, OBS) share or record the screen.
+cmd_screenshare() {
+  local rt; rt=$(json "$LEYLINE_HOME/config.json" runtime "" 2>/dev/null)
+  cat <<EOF
+Windows programs record or share the screen through macOS, which asks once per program that runs
+them. Wine runs every Windows program as the same Mac program, so allow that one:
+
+  1. System Settings > Privacy & Security > Screen & System Audio Recording (opening it now)
+  2. Click + and add:  ${rt:-<the runtime>}/bin/wine
+     (In the file dialog, press Cmd-Shift-G and paste the path.)
+  3. Quit the Windows program and open it again.
+
+Until then, shared screens show only the desktop wallpaper, or nothing.
+EOF
+  /usr/bin/open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture" 2>/dev/null || true
+}
+
+# doctor: check everything Leyline needs, and say what's missing or still borrowed from CrossOver.
+cmd_doctor() {
+  local ok="  ok  " bad="  !!  " warn="  --  " cfg=$LEYLINE_HOME/config.json rt c p
+  print "macOS $(sw_vers -productVersion) on $(sysctl -n machdep.cpu.brand_string 2>/dev/null)"
+  if rosetta_ok; then print "${ok}Rosetta"; else print "${bad}Rosetta isn't installed: softwareupdate --install-rosetta --agree-to-license"; fi
+  rt=$(json "$cfg" runtime "" 2>/dev/null)
+  if [[ -x $rt/bin/wine ]] && "$rt/bin/wine" --version >/dev/null 2>&1; then print "${ok}Wine runtime: ${rt:t} ($("$rt/bin/wine" --version))"
+  else print "${bad}No working Wine runtime. Get Leyline's: leyline runtime install"; fi
+  local borrowed=0
+  for c in gptk dxmt dxvk gstreamer; do
+    if p=$(component $c 2>/dev/null); then
+      if [[ -n ${CX_SUPPORT:-} && $p == $CX_SUPPORT* ]]; then print "${warn}$c: CrossOver's copy ($p). Install Leyline's own: leyline components install $c"; borrowed=1
+      else print "${ok}$c: ${p:t}"; fi
+    else print "${warn}$c: not installed (leyline components install $c)"; fi
+  done
+  (( borrowed )) || print "${ok}Nothing is used from CrossOver"
+  local gs; for gs in /opt/homebrew/bin/gs /usr/local/bin/gs "$LEYLINE_HOME/components/ghostscript/bin/gs"; do [[ -x $gs ]] && break; gs=""; done
+  if [[ -x /usr/bin/pstopdf || -n $gs ]]; then print "${ok}Printing (PostScript to PDF)"
+  else print "${warn}Printing from Windows programs needs Ghostscript: brew install ghostscript"; fi
+  local free; free=$(df -h "$LEYLINE_HOME" 2>/dev/null | awk 'NR==2 {print $4}')
+  print "${ok}Free disk space: $free"
+}
+
+# ---------------------------------------------------------------------------------------------
 # help [<command>]: the command list, or the details of one command.
 cmd_help() {
   case ${1:-} in
     "") usage; print "\nRun 'leyline help <command>' for the details of one command." ;;
     list)   print -r -- "usage: leyline list
 One line per game: <id>, <name> and its state (starting, active, ending or stopped), separated by tabs.
+Games hidden from the library (set <id> hidden on) are left out; --all lists them too.
 For a table with uptimes, use 'leyline status'." ;;
     add)    add_usage ;;
     remove|rm) print -r -- "usage: leyline remove <id> [--yes]
@@ -1940,8 +3079,13 @@ Prints one setting, like name, backend or fps_limit. Exits 1 if it isn't set." ;
 Changes a setting and checks the value first.
   leyline set foo fps_limit 144      leyline set foo hud on      leyline set foo backend wined3d
 Keys: name, prefix, exe, workdir, processes, backend, rating, steam_appid, art, env.NAME, and these options:
-  backend           d3dmetal (DirectX 11/12 on Metal), dxmt (DirectX 10/11 on Metal),
-                    dxvk (DirectX 9/10/11 on Vulkan) or wined3d (Wine's own, all versions, slower)
+  backend           auto (picked from the DirectX version the game uses), d3dmetal (DirectX 11/12 on
+                    Metal), dxmt (DirectX 10/11 on Metal), dxvk (DirectX 9/10/11 on Vulkan) or wined3d
+                    (Wine's own, all versions, slower)
+  dlss              on/off: NVIDIA DLSS through Apple's MetalFX (D3DMetal and DXMT)
+  avx               on/off: tell the game the CPU has AVX (default on; off for games that crash on it)
+  vulkan            moltenvk (default) or kosmickrisp: the Vulkan driver for DXVK
+  hidden            on/off: hide the game from the library ('leyline list --all' still shows it)
   fps_limit         frame cap, 0 is off            hud              Metal performance overlay, on/off
   game_mode         macOS Game Mode, on/off        msync            shared-memory sync, on/off (default on)
   server_priority   wineserver priority, on/off    shader_compiler  leyline or microsoft
@@ -2010,10 +3154,79 @@ Runs any command with the game's bottle and environment set and the runtime's bi
 Opens your shell with the game's bottle and environment set. Type exit to leave." ;;
     open)   print -r -- "usage: leyline open <id> [game | bottle | logs]
 Shows the game's folder (the default), its bottle or the log folder in Finder." ;;
-    bottle) print -r -- "usage: leyline bottle new [name|path]    leyline bottle list
-new creates a bottle: a bare name goes in Leyline's Bottles folder, a path is used as it is.
-list shows the bottles in Leyline's Bottles folder and the ones your games use." ;;
-    config) print -r -- "usage: leyline config [runtime|gptk|dxmt|dxvk|gstreamer [<folder> | --unset]]    leyline config components
+    bottle) print -r -- "usage: leyline bottle <command> ...
+A bottle is a Windows C: drive. A bare name means one in Leyline's Bottles folder ('config bottles'
+moves it); a path works too; published:<name> is one shared with every user of this Mac.
+  new [name|path] [--windows win10]  create one (Windows version: win11 ... winxp)
+  list [--long]                      the bottles, their size, description and games; * marks the default
+  show <bottle>                      its folder, description, Windows version, size, games, running or not
+  copy <bottle> <new name>           duplicate it (a fast APFS copy)
+  rename <bottle> <new name>         rename it; games that use it follow
+  delete <bottle> [--yes]            move it to the Trash (not while games use it)
+  export <bottle> [file]             archive it as a .leylinebottle (default: on the Desktop)
+  import <file> [name]               restore an archive as a new bottle
+  default [<bottle>]                 the bottle new games and 'leyline start' use
+  describe <bottle> <text>           a note shown in the list
+  repair [<bottle> | --all]          fix permissions, drive links and a stuck server, and update it
+  panels                             the control panels; panel <bottle> <name> opens one:
+                                     winecfg control programs joystick internet regedit taskmgr explorer cmd reboot
+  software <bottle>                  installed Windows software; uninstall <bottle> <name> removes one
+  setup <bottle> <installer|folder|disc image>   run an installer (.exe, .msi), or the setup on a disc
+  publish <bottle>                   share a read-only copy with every user of this Mac; unpublish removes it" ;;
+    start|open-file) print -r -- "usage: leyline start [--bottle <name>] [--wait] [--with <program>] <file> [arguments]
+Opens a Windows program (.exe), installer (.msi), shortcut (.lnk) or document in a bottle, as
+double-clicking it in Windows would. <file> is a Mac path, or a C:\\ path in the bottle.
+The bottle: --bottle, else the one the file is inside, else the default bottle (made if missing).
+--with opens the document with that program. Leyline.app does this for files opened from Finder.
+Prints the log path. --wait stays until the program quits." ;;
+    recent) print -r -- "usage: leyline recent [clear | --json]
+Programs and documents opened with 'leyline start' (and from Finder), newest first, up to 20." ;;
+    programs) print -r -- "usage: leyline programs <bottle> [list | rebuild | clear | open]
+list     the shortcuts in the bottle's Start Menu
+rebuild  makes a Mac app for each one in ${PROGRAMS_DIR/#$HOME/~}/<bottle> ('config programs' moves it),
+         with the program's icon. Spotlight, Launchpad and the Dock see them, and each offers to open
+         the file types its program handles (Finder: Open With). Run it again after installing.
+clear    removes those Mac apps; the programs stay in the bottle.  open  shows the folder." ;;
+    associations) print -r -- "usage: leyline associations <bottle>
+The file types Windows programs in the bottle have registered, and the program for each. The Mac apps
+from 'programs <bottle> rebuild' open them." ;;
+    launcher) print -r -- "usage: leyline launcher <id> [folder]
+Makes a Mac app that starts the game, with its art as the icon (default folder: ${PROGRAMS_DIR/#$HOME/~}/Games).
+Drag it to the Dock, or open it from Spotlight." ;;
+    screenshare) print -r -- "usage: leyline screenshare
+How to let Windows programs share or record the screen (Discord, Zoom, Teams, OBS): macOS has to allow
+Wine in Screen & System Audio Recording. Opens that page of System Settings." ;;
+    cache) print -r -- "usage: leyline cache [clear]
+What Leyline has downloaded (installers like Wine Mono, runtimes, components), and its size.
+clear deletes it; anything needed later is downloaded again." ;;
+    update) print -r -- "usage: leyline update [--preview] [--install]
+Checks Leyline's GitHub releases for a newer version. --preview counts preview releases (tags with
+-preview, -beta or -rc). --install downloads it, checks it against the release's SHA256SUMS, and puts
+it in place of this Leyline.app (the old one goes to the Trash)." ;;
+    rate) print -r -- "usage: leyline rate <id> [flawless|playable|tweaks|broken]
+Sets the game's rating (if given) and opens a compatibility report on GitHub, filled in with the game,
+rating, graphics backend, settings you changed, versions and Mac model. Nothing is sent until you
+submit it there; it has no file paths or account names. Accepted reports go into the shared ratings." ;;
+    ratings) print -r -- "usage: leyline ratings [<id>] [--refresh]
+The community's ratings from ratings/ratings.json in Leyline's repo (downloaded at most once a day;
+--refresh gets them now). With an id: that game's rating, reports and backend (exit 3 if not rated)." ;;
+    doctor) print -r -- "usage: leyline doctor
+Checks what Leyline needs: Rosetta, a working Wine runtime, the graphics and video components (and
+whether any still come from CrossOver), printing (Ghostscript), and free disk space." ;;
+    components|component) print -r -- "usage: leyline components [list]
+       leyline components install gptk <Apple's .dmg or folder>
+       leyline components install dxmt [file or folder]     (no file: DXMT's pinned release from GitHub)
+       leyline components install dxvk|gstreamer <folder or .tar.xz>
+       leyline components use <folder name>      leyline components remove <folder name>
+The graphics and video layers games use, kept in Leyline's components folder as <name>-<version>.
+  gptk       D3DMetal, DirectX 11/12 on Metal, from Apple's 'Evaluation environment for Windows games'
+             (developer.apple.com/download/all, free Apple ID). Leyline can't download it for you.
+  dxmt       DirectX 10/11 on Metal, from github.com/3Shain/dxmt
+  dxvk       DirectX 9/10/11 on Vulkan (MoltenVK), built from CodeWeavers' DXVK source: launcher/build-dxvk.sh
+  gstreamer  video playback, built from GStreamer's releases: launcher/build-gstreamer.sh
+Installing one makes Leyline use it. Several versions can sit side by side; 'use' picks one." ;;
+    config) print -r -- "usage: leyline config [runtime|gptk|dxmt|dxvk|gstreamer|kosmickrisp [<folder> | --unset]]    leyline config components
+       leyline config bottles|programs [<folder> | --unset]    where new bottles, and Mac apps for programs, go
 No arguments prints the settings. One key prints it. A folder sets it, after checking it's a Wine runtime
 (bin/wine), a Game Porting Toolkit folder (external/libd3dshared.dylib), a DXMT build, a DXVK build, or
 a GStreamer build of the same Wine (lib/wine/.../winegstreamer and lib64/gstreamer-1.0, for video).
@@ -2023,7 +3236,8 @@ folder each one comes from." ;;
        leyline runtime list    leyline runtime use <name or folder>    leyline runtime remove <name>
 show       the runtime in use: its Wine version, where its libraries come from, and video support
 install    installs a packaged runtime (made by launcher/package-runtime.sh) into Leyline's Runtimes
-           folder and switches to it. With no file, downloads Leyline's from its GitHub releases. The
+           folder and switches to it. With no file, downloads Leyline's from its GitHub releases
+           (--preview: the newest preview release too). The
            checksum comes from --sha256, or a .sha256 file beside the package (or at the URL + .sha256).
 list, use  the installed runtimes, and switching between them (or to any folder with bin/wine)
 remove     deletes an installed runtime that isn't in use" ;;
@@ -2072,7 +3286,7 @@ if [[ ${1:-} == (-h|--help) && $cmd != (wine|exec|help) ]]; then cmd_help "$cmd"
 case $cmd in
   -h|--help) usage ;;
   help)    (( $# <= 1 )) || die "usage: leyline help [<command>]"; cmd_help "${1:-}" ;;
-  list)    cmd_list ;;
+  list)    (( $# <= 1 )) || die "usage: leyline list [--all]"; cmd_list "$@" ;;
   add)     cmd_add "$@" ;;
   remove|rm) (( $# >= 1 && $# <= 2 )) || die "usage: leyline remove <id> [--yes]"; cmd_remove "$@" ;;
   show)    (( $# == 1 )) || die "usage: leyline show <id>"; cmd_show "$1" ;;
@@ -2096,10 +3310,22 @@ case $cmd in
   shell)   (( $# == 1 )) || die "usage: leyline shell <id>"; cmd_shell "$1" ;;
   open)    (( $# >= 1 && $# <= 2 )) || die "usage: leyline open <id> [game|bottle|logs]"; cmd_open "$@" ;;
   bottle)  cmd_bottle "$@" ;;
-  config)  (( $# <= 2 )) || die "usage: leyline config [runtime|gptk|dxmt|dxvk [folder]]"; cmd_config "$@" ;;
+  config)  (( $# <= 2 )) || die "usage: leyline config [runtime|gptk|dxmt|dxvk|gstreamer|bottles|programs [folder]]"; cmd_config "$@" ;;
+  start|open-file) cmd_start "$@" ;;
+  recent)  cmd_recent "$@" ;;
+  programs) cmd_programs "$@" ;;
+  associations) cmd_associations "$@" ;;
+  launcher) cmd_launcher "$@" ;;
+  cache)   cmd_cache "$@" ;;
+  update)  cmd_update "$@" ;;
+  screenshare) cmd_screenshare ;;
+  doctor)  cmd_doctor ;;
+  rate)    cmd_rate "$@" ;;
+  ratings) cmd_ratings "$@" ;;
   install) cmd_install "$@" ;;
   steam)   cmd_steam "$@" ;;
   runtime) cmd_runtime "$@" ;;
+  components|component) cmd_components "$@" ;;
   fixes)   (( $# <= 2 )) || die "usage: leyline fixes [<id> [show|apply]]"; cmd_fixes "$@" ;;
   drive)   (( $# >= 1 )) || die "usage: leyline drive <id> [list | add <letter> <folder> | remove <letter>]"; cmd_drive "$@" ;;
   *)       die "Unknown command: $cmd. Run 'leyline help' for the list." ;;

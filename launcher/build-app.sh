@@ -21,6 +21,9 @@ chmod +x "$OUT/Contents/Resources/leyline"
 cp "$HERE/cli/_leyline" "$OUT/Contents/Resources/_leyline"
 cp "$HERE/cli/fixes.json" "$OUT/Contents/Resources/fixes.json"
 cp "$REPO/brand/icon/Leyline.icns" "$OUT/Contents/Resources/Leyline.icns"
+# Translations: the String Catalog compiles to <language>.lproj/Localizable.strings.
+xcrun xcstringstool compile "$HERE/app/Localization/Localizable.xcstrings" --output-directory "$OUT/Contents/Resources" >/dev/null
+LANGS=$(cd "$OUT/Contents/Resources" && print -l *.lproj(N) | sed 's/\.lproj$//; s|.*|    <string>&</string>|')
 
 cat > "$OUT/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -46,6 +49,41 @@ cat > "$OUT/Contents/Info.plist" <<PLIST
   <key>NSMicrophoneUsageDescription</key><string>Games you play through Leyline use the microphone for voice chat.</string>
   <key>NSCameraUsageDescription</key><string>Games you play through Leyline may use the camera.</string>
   <key>NSHumanReadableCopyright</key><string>Leyline is free software under the GPL-3.0-or-later.</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+$LANGS
+  </array>
+  <!-- Windows programs, installers and shortcuts open in a bottle (leyline start). -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Windows program</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.microsoft.windows-executable</string>
+        <string>com.microsoft.windows-dynamic-link-library</string>
+      </array>
+      <key>CFBundleTypeExtensions</key>
+      <array><string>exe</string><string>com</string><string>bat</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Windows installer</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array><string>msi</string><string>msp</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Windows shortcut</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>CFBundleTypeExtensions</key>
+      <array><string>lnk</string></array>
+    </dict>
+  </array>
 </dict>
 </plist>
 PLIST

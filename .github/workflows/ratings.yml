@@ -1,0 +1,37 @@
+name: Ratings
+
+# A maintainer labels a compatibility report "rating-accepted"; this adds it to ratings/ratings.json,
+# which 'leyline ratings' and the app read.
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  add:
+    if: github.event.label.name == 'rating-accepted'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Add the report
+        env:
+          BODY: ${{ github.event.issue.body }}
+          DATE: ${{ github.event.issue.created_at }}
+        run: |
+          printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+          python3 .github/scripts/ratings.py ratings/ratings.json "$RUNNER_TEMP/body.md" "${DATE%%T*}" | tee "$RUNNER_TEMP/result"
+      - name: Commit
+        env:
+          NUMBER: ${{ github.event.issue.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ratings/ratings.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Ratings: $(cat "$RUNNER_TEMP/result") (#$NUMBER)"
+          git push
+          gh issue comment "$NUMBER" --body "Added to Leyline's ratings: $(cat "$RUNNER_TEMP/result"). Thank you!"

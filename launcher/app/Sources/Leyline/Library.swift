@@ -49,6 +49,7 @@ final class Library {
     var states: [String: RunState] = [:]
     var config = LeylineConfig()
     var alert: String?
+    var recent: [RecentItem] = []
 
     static let decoder: JSONDecoder = { let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return d }()
 
@@ -88,6 +89,7 @@ final class Library {
             loaded.append(g)
         }
         games = loaded.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        loadRecent()
         // Say once which files couldn't be read, instead of hiding them.
         let newBroken = Set(broken).subtracting(brokenFiles)
         brokenFiles = Set(broken)
@@ -124,7 +126,8 @@ final class Library {
         let gameKeys = ["name", "prefix", "exe", "workdir", "processes", "backend", "rating", "art", "steam_appid", "args", "last_played"]
         let optionKeys = ["fps_limit", "hud", "game_mode", "msync", "server_priority", "shader_compiler",
                           "microsoft_compiler_dll", "dll_overrides", "winedebug",
-                          "windows_version", "option_as_alt", "command_as_ctrl", "retina", "virtual_desktop", "video"]
+                          "windows_version", "option_as_alt", "command_as_ctrl", "retina", "virtual_desktop", "video",
+                          "dlss", "avx", "vulkan", "hidden"]
         for k in gameKeys { merged[k] = mine[k] }                      // nil removes a cleared field
         var options = merged["options"] as? [String: Any] ?? [:]
         let myOptions = mine["options"] as? [String: Any] ?? [:]
@@ -174,9 +177,20 @@ final class Library {
         reload()
     }
 
+    /// Writes the settings the app knows and keeps every other key (dxmt, dxvk, gstreamer, ...),
+    /// which the CLI owns.
     func saveConfig(_ c: LeylineConfig) {
-        do { try write(c, to: Paths.config); config = c }
-        catch { alert = "Couldn't save settings: \(error.localizedDescription)" }
+        do {
+            var merged = (try? Data(contentsOf: Paths.config))
+                .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+            let mine = try JSONSerialization.jsonObject(with: Self.encoder.encode(c)) as? [String: Any] ?? [:]
+            for k in ["runtime", "gptk", "default_bottle"] { merged[k] = mine[k] }
+            let data = try JSONSerialization.data(withJSONObject: merged,
+                                                  options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+            try FileManager.default.createDirectory(at: Paths.home, withIntermediateDirectories: true)
+            try data.write(to: Paths.config, options: .atomic)
+            config = c
+        } catch { alert = "Couldn't save settings: \(error.localizedDescription)" }
     }
 
     func state(_ game: Game) -> RunState { states[game.id] ?? .stopped }
