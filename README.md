@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/leylinehq/leyline/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/leylinehq/leyline?include_prereleases&style=flat-square&color=FF7A2E&labelColor=17151A"></a>
-  <a href="https://github.com/leylinehq/leyline/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/leylinehq/leyline/total?style=flat-square&color=FFB547&labelColor=17151A"></a>
+  <a href="https://github.com/leylinehq/leyline/releases"><img alt="Downloads" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fleylinehq%2Fdownloads%2Fmain%2Fdata%2Fbadge.json&style=flat-square&color=FFB547&labelColor=17151A"></a>
   <a href="https://github.com/leylinehq/leyline/actions/workflows/ci.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/leylinehq/leyline/ci.yml?style=flat-square&label=build&labelColor=17151A"></a>
   <img alt="Apple Silicon, macOS 15 or later" src="https://img.shields.io/badge/Apple_Silicon-macOS_15+-F3EEE8?style=flat-square&labelColor=17151A">
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-E5267A?style=flat-square&labelColor=17151A"></a>
