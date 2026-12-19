@@ -6,6 +6,7 @@ _leyline() {
     'list:list your games'
     'add:add a game'
     'remove:remove a game from the library'
+    'uninstall:remove a game and move its files to the Trash'
     'show:print a game'"'"'s settings'
     'get:print one setting'
     'set:change a setting'
@@ -110,6 +111,7 @@ _leyline() {
           report) _values option --copy ;;
           crash) _values option --clipboard ;;
           remove|rm) _values option --yes ;;
+          uninstall) _values option --yes --dry-run ;;
           open) _values place game bottle logs ;;
           set|get|unset)
             _values setting name prefix exe workdir processes backend rating steam_appid \

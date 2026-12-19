@@ -92,6 +92,7 @@ Games you add show up in the app the next time you switch to it.
 | `edit <id>` | Opens the settings file in `$VISUAL` or `$EDITOR`. It's checked before it replaces the original. |
 | `env <id> [NAME[=value]…]` | The game's [environment variables](#environment-variables). |
 | `remove <id> [--yes]` | Removes the game from the library. Its files and bottle stay. |
+| `uninstall <id> [--yes \| --dry-run]` | Removes the game and moves its files to the Trash: the whole bottle when no other game uses it, else the game's own folder (the one it was installed to under Program Files, ProgramData or AppData). `--dry-run` prints what would go, and its size. |
 
 ### Environment variables
 

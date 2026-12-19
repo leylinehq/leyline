@@ -3,6 +3,12 @@ import AppKit
 import Foundation
 import Observation
 
+struct UninstallPlan {
+    var wholeBottle: Bool
+    var path: String
+    var size: String
+}
+
 struct CLIResult {
     var status: Int32
     var stdout: String
@@ -175,6 +181,27 @@ final class Library {
     func remove(_ game: Game) {
         try? FileManager.default.removeItem(at: Paths.games.appendingPathComponent("\(game.id).json"))
         reload()
+    }
+
+    /// What uninstalling would move to the Trash: the whole bottle when no other game uses it,
+    /// else the game's own folder. Nil, with the reason in `alert`, when there's nothing safe to take.
+    func uninstallPlan(_ game: Game) async -> UninstallPlan? {
+        let r = await runCLI(["uninstall", game.id, "--dry-run"])
+        let f = r.stdout.components(separatedBy: "\t")
+        guard r.status == 0, f.count >= 2 else {
+            alert = r.stderr.isEmpty ? "Leyline can't uninstall \(game.name)." : r.stderr
+            return nil
+        }
+        return UninstallPlan(wholeBottle: f[0] == "bottle", path: f[1], size: f.count > 2 ? f[2] : "")
+    }
+
+    /// Removes the game and moves its files to the Trash, where they can be put back.
+    func uninstall(_ game: Game) {
+        Task {
+            let r = await runCLI(["uninstall", game.id, "--yes"])
+            if r.status != 0 { alert = r.stderr.isEmpty ? "Couldn't uninstall \(game.name)." : r.stderr }
+            reload()
+        }
     }
 
     /// Writes the settings the app knows and keeps every other key (dxmt, dxvk, gstreamer, ...),

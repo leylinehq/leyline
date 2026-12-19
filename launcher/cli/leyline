@@ -25,6 +25,7 @@ Games
   list                          one line per game: <id>  <name>  <state>
   add <program.exe> [options]   add a game (see 'leyline add --help')
   remove <id> [--yes]           remove a game from the library; its files and bottle stay
+  uninstall <id> [--yes]        remove a game and move its files to the Trash
   show <id>                     print the game's settings
   get <id> <key>                print one setting
   set <id> <key> <value>        change a setting (hud, fps_limit, backend, name, ...)
@@ -1214,6 +1215,75 @@ cmd_remove() {
   print -r -- "Removed $name. Its files and bottle are untouched."
 }
 
+# to_trash <path>: moves it to the Trash, so it can still be put back.
+to_trash() {
+  local d=$1 trash=$HOME/.Trash/${1:t}
+  [[ -e $trash ]] && trash="$trash $(date +%H.%M.%S)"
+  mv "$d" "$trash" 2>/dev/null || /usr/bin/osascript -e "tell application \"Finder\" to delete POSIX file \"$d\"" >/dev/null 2>&1
+}
+
+# uninstall_plan <game file>: what uninstalling the game moves to the Trash, as
+# "bottle<TAB><path>" when no other game uses its bottle, else "folder<TAB><path>" for the
+# game's own folder in the bottle. Fails, saying why, when there's nothing it can safely take.
+uninstall_plan() {
+  local f=$1 id=${${1:t}%.json} prefix exe name
+  prefix=$(json "$f" prefix "") exe=$(json "$f" exe "") name=$(json "$f" name "$id")
+  prefix=${prefix:a}
+  [[ -d $prefix/drive_c ]] || die "The bottle for $name isn't at $prefix. Remove it from the library with: leyline remove $id"
+  [[ $prefix != $PUBLISHED_DIR/* ]] || die "$name is in a published bottle, shared with everyone on this Mac. Remove it from the library with: leyline remove $id"
+  local -a others; others=(${(f)"$(bottle_games "$prefix")"}); others=(${others:#$id})
+  if (( ! ${#others} )); then print -r -- "bottle"$'\t'"$prefix"; return 0; fi
+
+  # The bottle is shared, so take only the game's folder: the one it was installed to, under
+  # Program Files, ProgramData or AppData, else the folder the program is in.
+  [[ $exe == [Cc]:\\* ]] ||
+    die "$name isn't installed in its bottle (it runs from $exe), and other games use the bottle: ${(j:, :)others}. Remove it from the library with: leyline remove $id"
+  local -a parts; parts=(${(s:/:)${${exe#?:\\}//\\//}})
+  local dir=""
+  if (( ${#parts} >= 3 )) && [[ ${parts[1]} == (#i)(program files*|programdata|games) ]]; then
+    dir=${parts[1]}/${parts[2]}
+  elif (( ${#parts} >= 6 )) && [[ ${parts[1]:l} == users && ${parts[3]:l} == appdata && ${parts[4]:l} == (local|locallow|roaming) ]]; then
+    dir=${(j:/:)parts[1,5]}
+  elif (( ${#parts} >= 2 )); then
+    dir=${(j:/:)parts[1,-2]}
+  fi
+  [[ -n $dir && ${dir:l} != windows(|/*) ]] ||
+    die "Leyline can't tell which folder is $name's own, and other games use its bottle: ${(j:, :)others}. Remove it from the library with: leyline remove $id"
+  dir=$prefix/drive_c/$dir
+  [[ -d $dir ]] || die "$name's folder isn't there anymore ($dir). Remove it from the library with: leyline remove $id"
+  local g ge
+  for g in $others; do
+    ge=$(json "$LEYLINE_HOME/games/$g.json" exe "")
+    [[ $ge == [Cc]:\\* ]] || continue
+    ge=$prefix/drive_c/${${ge#?:\\}//\\//}
+    [[ ${ge:l} == ${dir:l}/* ]] && die "$(json "$LEYLINE_HOME/games/$g.json" name "$g") is installed in the same folder ($dir). Remove $name from the library instead: leyline remove $id"
+  done
+  print -r -- "folder"$'\t'"$dir"
+}
+
+cmd_uninstall() {
+  local id=${1:-} opt=${2:-}
+  [[ -n $id && $opt == (|-y|--yes|-n|--dry-run) ]] || die "usage: leyline uninstall <id> [--yes | --dry-run]"
+  local f name plan kind target; f=$(game_file "$id") || exit 1
+  name=$(json "$f" name "$id")
+  plan=$(uninstall_plan "$f") || exit 1
+  kind=${plan%%$'\t'*} target=${plan#*$'\t'}
+  if [[ $opt == (-n|--dry-run) ]]; then print -r -- "$plan"$'\t'"$(bottle_size "$target")"; return 0; fi
+  [[ -z $(running_pid "$f" || true) ]] || die "$name is running. Quit it first: leyline stop $id"
+  [[ $kind == folder ]] || ! bottle_busy "$target" || die "Programs are running in $name's bottle. Quit them first: leyline stop $id --bottle"
+  local what="$name's folder"; [[ $kind == bottle ]] && what="$name's bottle, with everything installed in it,"
+  if [[ $opt != (-y|--yes) ]]; then
+    [[ -t 0 ]] || die "Uninstall $name? Run again with --yes to confirm."
+    read -q "?Move $what to the Trash ($(bottle_size "$target"))? [y/N] " || { print; print "Kept."; return 1 }
+    print
+  fi
+  to_trash "$target" || die "Couldn't move $target to the Trash."
+  [[ $kind == bottle && $(json "$LEYLINE_HOME/config.json" default_bottle "") == $target ]] &&
+    $PLUTIL -remove default_bottle "$LEYLINE_HOME/config.json" 2>/dev/null
+  rm -f "$f"
+  print -r -- "Uninstalled $name. Its ${kind} is in the Trash, if you want it back."
+}
+
 cmd_show() {
   local f; f=$(game_file "$1") || exit 1
   $PLUTIL -convert json -r -o - -- "$f"
@@ -1901,11 +1971,7 @@ cmd_bottle() {
         print -n -r -- "Move the bottle '$1' ($(bottle_size "$d")) and everything installed in it to the Trash? [y/N] "
         local a; read -r a; [[ $a == [yY]* ]] || { print "Kept."; return 0 }
       fi
-      # To the Trash, so it can still be put back.
-      local trash=$HOME/.Trash/${d:t}
-      [[ -e $trash ]] && trash="$trash $(date +%H.%M.%S)"
-      mv "$d" "$trash" 2>/dev/null || /usr/bin/osascript -e "tell application \"Finder\" to delete POSIX file \"$d\"" >/dev/null ||
-        die "Couldn't move it to the Trash."
+      to_trash "$d" || die "Couldn't move it to the Trash."
       [[ $(json "$LEYLINE_HOME/config.json" default_bottle "") == $d ]] && $PLUTIL -remove default_bottle "$LEYLINE_HOME/config.json" 2>/dev/null
       print -r -- "Moved '$1' to the Trash." ;;
 
@@ -3071,6 +3137,12 @@ For a table with uptimes, use 'leyline status'." ;;
     remove|rm) print -r -- "usage: leyline remove <id> [--yes]
 Removes the game from the library. Its files and bottle are not touched. Asks first unless --yes.
 Refuses while the game is running." ;;
+    uninstall) print -r -- "usage: leyline uninstall <id> [--yes | --dry-run]
+Removes the game from the library and moves its files to the Trash, where you can put them back.
+When no other game uses its bottle, the whole bottle goes. Otherwise only the game's own folder
+does: the one it was installed to under Program Files, ProgramData or AppData, else the folder
+the program is in. Asks first unless --yes. --dry-run prints what would go (bottle or folder, its
+path and size, separated by tabs) and changes nothing. Refuses while the game is running." ;;
     show)   print -r -- "usage: leyline show <id>
 Prints the game's settings as JSON. See docs/GAME-CONFIG.md for what each one means." ;;
     get)    print -r -- "usage: leyline get <id> <key>
@@ -3289,6 +3361,7 @@ case $cmd in
   list)    (( $# <= 1 )) || die "usage: leyline list [--all]"; cmd_list "$@" ;;
   add)     cmd_add "$@" ;;
   remove|rm) (( $# >= 1 && $# <= 2 )) || die "usage: leyline remove <id> [--yes]"; cmd_remove "$@" ;;
+  uninstall) (( $# >= 1 && $# <= 2 )) || die "usage: leyline uninstall <id> [--yes | --dry-run]"; cmd_uninstall "$@" ;;
   show)    (( $# == 1 )) || die "usage: leyline show <id>"; cmd_show "$1" ;;
   get)     (( $# == 2 )) || die "usage: leyline get <id> <key>"; cmd_get "$@" ;;
   set)     (( $# == 3 )) || die "usage: leyline set <id> <key> <value>"; cmd_set "$@" ;;

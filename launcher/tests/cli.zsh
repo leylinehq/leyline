@@ -381,4 +381,26 @@ check "rate's report has no file paths" 0 "$(print -r -- "$url" | grep -c -i -e 
 check "recent is empty at first" "[]" "$($CLI recent --json)"
 check "cache clear is safe with nothing cached" 0 "$(HOME=$T/fakehome $CLI cache clear >/dev/null 2>&1; print $?)"
 
+# --- uninstall ---------------------------------------------------------------------------------
+H=$T/uhome; mkdir -p $H/.Trash
+U=$T/ubottle                                    # one bottle, two games in their own folders
+mkdir -p "$U/drive_c/Program Files/Aa/bin" "$U/drive_c/Program Files/Bb" "$U/drive_c/users/me/AppData/Local/Cc"
+touch "$U/system.reg" "$U/drive_c/Program Files/Aa/bin/Aa.exe" "$U/drive_c/Program Files/Bb/Bb.exe" "$U/drive_c/users/me/AppData/Local/Cc/Cc.exe"
+for g in Aa Bb; do $CLI add "$U/drive_c/Program Files/$g"/**/$g.exe(.) --id ${g:l} >/dev/null; done
+$CLI add "$U/drive_c/users/me/AppData/Local/Cc/Cc.exe" --id cc >/dev/null
+check "uninstall --dry-run takes only the game's folder in a shared bottle" "folder"$'\t'"$U/drive_c/Program Files/Aa" "$(HOME=$H $CLI uninstall aa --dry-run | cut -f1,2)"
+check "uninstall finds an AppData install" "folder"$'\t'"$U/drive_c/users/me/AppData/Local/Cc" "$(HOME=$H $CLI uninstall cc --dry-run | cut -f1,2)"
+HOME=$H $CLI uninstall aa </dev/null >/dev/null 2>&1; check "uninstall without --yes asks first" 1 $?
+check "uninstall --dry-run changes nothing" 1 "$([[ -d "$U/drive_c/Program Files/Aa" && -f $T/games/aa.json ]]; print $(( ! $? )))"
+HOME=$H $CLI uninstall aa --yes >/dev/null
+[[ ! -e "$U/drive_c/Program Files/Aa" && -d "$H/.Trash/Aa" && ! -f $T/games/aa.json && -d "$U/drive_c/Program Files/Bb" ]]
+check "uninstall --yes moves the folder to the Trash and drops the game" 0 $?
+$CLI add "$U/drive_c/Program Files/Bb/Bb.exe" --id bb2 >/dev/null
+HOME=$H $CLI uninstall bb --yes >/dev/null 2>&1; check "uninstall refuses a folder another game is installed in" 1 $?
+$CLI remove bb2 --yes >/dev/null; HOME=$H $CLI uninstall cc --yes >/dev/null
+check "uninstall takes the whole bottle when no other game uses it" "bottle"$'\t'"$U" "$(HOME=$H $CLI uninstall bb --dry-run | cut -f1,2)"
+HOME=$H $CLI uninstall bb --yes >/dev/null; [[ ! -e $U && -d $H/.Trash/ubottle && ! -f $T/games/bb.json ]]
+check "uninstall moves an unshared bottle to the Trash" 0 $?
+HOME=$H $CLI uninstall nosuch --yes >/dev/null 2>&1; check "uninstall of an unknown game fails" 1 $?
+
 (( fails == 0 )) && print "all passed" || { print "$fails failed"; exit 1 }

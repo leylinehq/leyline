@@ -9,6 +9,7 @@ struct GameDetailView: View {
     @Environment(ArtStore.self) private var art
     var game: Game
     @State private var confirmRemove = false
+    @State private var uninstallPlan: UninstallPlan? = nil
     @State private var confirmForce = false
     @State private var installing: String? = nil
     @State private var installNote: String? = nil
@@ -45,6 +46,17 @@ struct GameDetailView: View {
             Button("Remove", role: .destructive) { library.remove(game) }
         } message: {
             Text("Only the library entry goes. The game and its bottle stay on your Mac.")
+        }
+        .confirmationDialog("Uninstall \(game.name)?",
+                            isPresented: Binding(get: { uninstallPlan != nil }, set: { if !$0 { uninstallPlan = nil } })) {
+            Button("Move to Trash", role: .destructive) { library.uninstall(game) }
+        } message: {
+            if let p = uninstallPlan {
+                let size = p.size.isEmpty ? "" : " (\(p.size))"
+                Text(p.wholeBottle
+                     ? "Its bottle\(size), with everything installed in it, goes to the Trash. Other games don't use it. You can put it back from the Trash until you empty it."
+                     : "Its folder\(size) goes to the Trash. Other games share its bottle, so the bottle stays. You can put the folder back from the Trash until you empty it.")
+            }
         }
         .confirmationDialog("Force quit \(game.name)?", isPresented: $confirmForce) {
             Button("Force Quit", role: .destructive) { library.forceQuit(game) }
@@ -150,6 +162,9 @@ struct GameDetailView: View {
                 Divider()
                 Button("Force Quit…") { confirmForce = true }.disabled(!state.isActive || state == .launching)
                 Button("Remove from Library…") { confirmRemove = true }.disabled(state.isActive)
+                Button("Uninstall…") {
+                    Task { uninstallPlan = await library.uninstallPlan(game) }
+                }.disabled(state.isActive)
             } label: {
                 Image(systemName: "ellipsis")
             }

@@ -17,6 +17,7 @@ Leyline no longer needs anything from CrossOver. Every graphics and video layer 
 - **Launchers:** `leyline launcher <id>` (or Add to Dock as an App) makes a Mac app that starts a game.
 - **Community ratings:** a game's page shows how it runs for others, and Rate Compatibility on GitHub… (`leyline rate`) opens a filled-in report. Accepted reports update `ratings/ratings.json`.
 - **Updates:** Check for Updates… (`leyline update [--install]`), and preview releases for those who want them (`--preview`, and in Settings).
+- **Uninstall a game** (⋯ > Uninstall…, `leyline uninstall <id>`): its bottle goes to the Trash when no other game uses it, otherwise just the game's own folder.
 - Hide a game from the library, a download cache you can clear (`leyline cache`), Bottles and Programs folders in `config`, a Rosetta check before every launch, `leyline screenshare` for Discord, Zoom and Teams, and `leyline doctor`.
 - **The app in 40 languages:** its menus, settings and messages. Help articles stay in English.
 
