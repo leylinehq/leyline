@@ -9,6 +9,10 @@ struct LeylineApp: App {
     @State private var art = ArtStore()
     @State private var addingGame = false
 
+    init() {
+        SingleInstance.enforce()
+    }
+
     var body: some Scene {
         Window("Leyline", id: "library") {
             RootView(addingGame: $addingGame)

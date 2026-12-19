@@ -43,6 +43,7 @@ cat > "$OUT/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>LSMultipleInstancesProhibited</key><true/>
   <!-- Games launched from Leyline count as Leyline for macOS privacy. Without these strings
        macOS aborts a game the moment it opens the mic (voice chat) or camera, and under Wine
        that abort becomes a freeze. -->

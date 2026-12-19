@@ -18,6 +18,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// Leyline runs as one copy with one window.
+enum SingleInstance {
+    /// Run before any window exists. A command given to the app's program file (`Leyline help`, as a
+    /// script or another app might run it) goes to the leyline command, with its output and exit code,
+    /// and opens nothing. A second copy hands over to the one already running and quits. Files opened
+    /// from Finder arrive as Apple events, not arguments, so they still reach the running copy.
+    static func enforce() {
+        let args = Array(CommandLine.arguments.dropFirst())
+        if let first = args.first, !first.hasPrefix("-") {
+            guard let cli = Bundle.main.url(forResource: "leyline", withExtension: nil) else {
+                FileHandle.standardError.write(Data("Leyline: the leyline command is missing from the app.\n".utf8))
+                exit(64)
+            }
+            var argv: [UnsafeMutablePointer<CChar>?] = ([cli.path] + args).map { strdup($0) }
+            argv.append(nil)
+            execv(cli.path, argv)
+            FileHandle.standardError.write(Data("Leyline: couldn't run \(cli.path)\n".utf8))
+            exit(126)
+        }
+        let me = ProcessInfo.processInfo.processIdentifier
+        guard let id = Bundle.main.bundleIdentifier,
+              let other = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+                .filter({ $0.processIdentifier != me && !$0.isTerminated })
+                .min(by: { ($0.launchDate ?? .distantPast) < ($1.launchDate ?? .distantPast) })
+        else { return }
+        other.activate()
+        exit(0)
+    }
+}
+
 struct RecentItem: Identifiable, Equatable {
     var id: String { file }
     var time: Date
