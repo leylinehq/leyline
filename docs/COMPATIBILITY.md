@@ -14,7 +14,7 @@ Every game gets one of these ratings. We say Broken when a game is broken, and e
 
 | Game | Rating | Backend | Tested on | Notes |
 |---|---|---|---|---|
-| Blood Strike | ◈ Playable | D3DMetal | MacBook Air (M4), macOS 27, December 2026 | Capped at 60 fps by default. Game Mode engages in full screen. Allow Leyline to use the microphone for voice chat. |
+| Blood Strike | ◆ Flawless | D3DMetal | MacBook Air (M4), macOS 27, December 2026 | Capped at 60 fps by default. Game Mode engages in full screen. Allow Leyline to use the microphone for voice chat. |
 
 One game so far. We'd rather list one true row than many guesses.
 
