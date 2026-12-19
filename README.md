@@ -128,7 +128,7 @@ The reasoning behind each is in [docs/PATCHES.md](docs/PATCHES.md).
 git clone https://github.com/leylinehq/leyline.git
 cd leyline/launcher
 ./build-app.sh            # builds build/Leyline.app (needs Xcode 16 or later)
-./build-app.sh --install  # also copies it to ~/Applications
+./build-app.sh --install  # also copies it to ~/Applications (or: --install /Applications)
 ```
 
 The Wine runtime is covered in [docs/BUILDING.md](docs/BUILDING.md).

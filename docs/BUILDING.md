@@ -9,10 +9,12 @@ You need a Mac with Xcode 16 or later.
 ```sh
 cd launcher
 ./build-app.sh            # produces launcher/build/Leyline.app
-./build-app.sh --install  # also copies it to ~/Applications
+./build-app.sh --install  # also copies it to ~/Applications (or: --install /Applications)
 ```
 
-`build-app.sh` runs `swift build -c release`, bundles the `leyline` CLI and the icon, writes the `Info.plist` and ad-hoc signs the result. The app is a SwiftUI package in `launcher/app`; the CLI is a single zsh script in `launcher/cli/leyline`.
+`build-app.sh` runs `swift build -c release`, bundles the `leyline` CLI and the icon, writes the `Info.plist` and signs the result. With a "Developer ID Application" certificate in your keychain it signs with that, under the hardened runtime and the permissions in `launcher/app/Leyline.entitlements`, so macOS keeps the microphone, camera and folder permissions you grant from one build to the next. Without one it signs ad hoc, and macOS asks again after each build.
+
+To notarize, save your credentials once (`xcrun notarytool store-credentials leyline-notary`, which asks for your Apple ID, an app-specific password and your team ID), then run `./build-app.sh --notarize`. It submits the app to Apple, waits, and staples the ticket to it. The app is a SwiftUI package in `launcher/app`; the CLI is a single zsh script in `launcher/cli/leyline`.
 
 ## The Wine runtime
 

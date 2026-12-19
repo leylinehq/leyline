@@ -1,13 +1,32 @@
 #!/bin/zsh
 # Builds Leyline.app from the Swift package and the leyline CLI.
 #   ./build-app.sh            → build/Leyline.app
-#   ./build-app.sh --install  → also copies it to ~/Applications and links `leyline` into ~/.local/bin
+#   ./build-app.sh --install [folder]  → also copies it to ~/Applications (or the folder, such as /Applications)
+#                                         and links `leyline` into ~/.local/bin
+#   ./build-app.sh --notarize            → also notarizes and staples it (needs a Developer ID; see below)
+#
+# Signing: with a "Developer ID Application" certificate in your keychain (or LEYLINE_SIGN_IDENTITY set
+# to one), the app is signed with it under the hardened runtime. macOS then knows it as the same app
+# from build to build, so the microphone, camera and folder permissions you grant stay granted.
+# Without one it's signed ad hoc, and macOS asks again after every build. LEYLINE_SIGN_IDENTITY=-
+# forces ad hoc.
+# Notarizing: save your credentials once with `xcrun notarytool store-credentials leyline-notary ...`
+# (or set LEYLINE_NOTARY_PROFILE to the profile's name).
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 HERE=${0:A:h}
 REPO=${HERE:h}
 OUT=$HERE/build/Leyline.app
 VERSION=0.3.0
+INSTALL="" DEST="" NOTARIZE=""
+while (( $# )); do
+  case $1 in
+    --install) INSTALL=1; if [[ ${2:-} != (|-*) ]]; then DEST=$2; shift; fi ;;
+    --notarize) NOTARIZE=1 ;;
+    *) echo "build-app: unknown option $1 (use --install [folder], --notarize)" >&2; exit 64 ;;
+  esac
+  shift
+done
 
 cd "$HERE/app"
 swift build -c release
@@ -49,6 +68,7 @@ cat > "$OUT/Contents/Info.plist" <<PLIST
        that abort becomes a freeze. -->
   <key>NSMicrophoneUsageDescription</key><string>Games you play through Leyline use the microphone for voice chat.</string>
   <key>NSCameraUsageDescription</key><string>Games you play through Leyline may use the camera.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Leyline asks Finder to move bottles and old versions to the Trash.</string>
   <key>NSHumanReadableCopyright</key><string>Leyline is free software under the GPL-3.0-or-later.</string>
   <key>CFBundleLocalizations</key>
   <array>
@@ -89,18 +109,49 @@ $LANGS
 </plist>
 PLIST
 
-codesign --force --sign - "$OUT/Contents/Resources/leyline" 2>/dev/null || true
-codesign --force --sign - "$OUT"
+IDENTITY=${LEYLINE_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null |
+  awk -F'"' '/Developer ID Application:/ { print $2; exit }')}
+if [[ -n $IDENTITY && $IDENTITY != - ]]; then
+  codesign --force --timestamp --sign "$IDENTITY" "$OUT/Contents/Resources/leyline"
+  codesign --force --timestamp --options runtime --entitlements "$HERE/app/Leyline.entitlements" \
+    --sign "$IDENTITY" "$OUT"
+  echo "signed: $IDENTITY"
+else
+  [[ -n $NOTARIZE ]] && { echo "build-app: notarizing needs a Developer ID Application certificate" >&2; exit 1; }
+  codesign --force --sign - "$OUT/Contents/Resources/leyline" 2>/dev/null || true
+  codesign --force --sign - "$OUT"
+  echo "signed ad hoc (no Developer ID certificate found): macOS will ask for permissions again after each build"
+fi
+codesign --verify --deep --strict "$OUT"
 echo "built: $OUT"
 
-if [[ ${1:-} == --install ]]; then
-  mkdir -p "$HOME/Applications"
-  rm -rf "$HOME/Applications/Leyline.app"
-  cp -R "$OUT" "$HOME/Applications/Leyline.app"
-  echo "installed: $HOME/Applications/Leyline.app"
+if [[ -n $NOTARIZE ]]; then
+  PROFILE=${LEYLINE_NOTARY_PROFILE:-leyline-notary}
+  ZIP=$HERE/build/Leyline-notarize.zip
+  rm -f "$ZIP"
+  /usr/bin/ditto -c -k --keepParent "$OUT" "$ZIP"
+  echo "notarizing (this takes a few minutes)..."
+  xcrun notarytool submit "$ZIP" --keychain-profile "$PROFILE" --wait || {
+    echo "build-app: notarizing failed. If the profile isn't saved yet:" >&2
+    echo "  xcrun notarytool store-credentials $PROFILE --apple-id <you@example.com> --team-id <TEAM>" >&2
+    exit 1; }
+  xcrun stapler staple "$OUT"
+  rm -f "$ZIP"
+  spctl --assess --type execute -vv "$OUT"
+  echo "notarized: $OUT"
+fi
+
+if [[ -n $INSTALL ]]; then
+  DEST=${DEST:-$HOME/Applications}
+  mkdir -p "$DEST"
+  [[ -w $DEST ]] || { echo "build-app: can't write to $DEST" >&2; exit 1; }
+  APP="$DEST/Leyline.app"
+  rm -rf "$APP"
+  cp -R "$OUT" "$APP"
+  echo "installed: $APP"
   # Put the command on your PATH (add ~/.local/bin to PATH if it isn't there) and its completion in place.
   mkdir -p "$HOME/.local/bin" "$HOME/.local/share/zsh/site-functions"
-  ln -sfn "$HOME/Applications/Leyline.app/Contents/Resources/leyline" "$HOME/.local/bin/leyline"
-  ln -sfn "$HOME/Applications/Leyline.app/Contents/Resources/_leyline" "$HOME/.local/share/zsh/site-functions/_leyline"
+  ln -sfn "$APP/Contents/Resources/leyline" "$HOME/.local/bin/leyline"
+  ln -sfn "$APP/Contents/Resources/_leyline" "$HOME/.local/share/zsh/site-functions/_leyline"
   echo "command: $HOME/.local/bin/leyline"
 fi
