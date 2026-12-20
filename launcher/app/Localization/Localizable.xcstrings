@@ -16196,6 +16196,482 @@
         }
       }
     },
+    "Its bottle (%@), with everything installed in it, goes to the Trash. No other game uses it. You can put it back from the Trash until you empty it.": {
+      "localizations": {
+        "am": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ጠርሙሱ (%@)፣ በውስጡ ከተጫነው ሁሉ ጋር፣ ወደ መጣያ ይሄዳል። ሌላ ጨዋታ አይጠቀምበትም። መጣያውን እስኪያጸዱ ድረስ መልሰው ማምጣት ይችላሉ።"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تنتقل حاويتها (%@)، مع كل ما ثُبّت فيها، إلى سلة المهملات. لا تستخدمها أي لعبة أخرى. يمكنك استعادتها من سلة المهملات إلى أن تفرغها."
+          }
+        },
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бутилката ѝ (%@), с всичко инсталирано в нея, отива в Кошчето. Никоя друга игра не я използва. Можете да я върнете от Кошчето, докато не го изпразните."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La seva ampolla (%@), amb tot el que s'hi ha instal·lat, va a la paperera. Cap altre joc no la fa servir. Pots recuperar-la de la paperera fins que la buidis."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Její láhev (%@) se vším, co je v ní nainstalováno, půjde do koše. Žádná jiná hra ji nepoužívá. Dokud koš nevysypete, můžete ji z něj vrátit."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flasken (%@) med alt, der er installeret i den, flyttes til papirkurven. Ingen andre spil bruger den. Du kan lægge den tilbage fra papirkurven, indtil du tømmer den."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seine Flasche (%@) mit allem, was darin installiert ist, kommt in den Papierkorb. Kein anderes Spiel nutzt sie. Bis du den Papierkorb leerst, kannst du sie daraus zurücklegen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Η φιάλη του (%@), με ό,τι είναι εγκατεστημένο σε αυτήν, πηγαίνει στον Κάδο. Κανένα άλλο παιχνίδι δεν τη χρησιμοποιεί. Μπορείτε να την επαναφέρετε από τον Κάδο μέχρι να τον αδειάσετε."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su botella (%@), con todo lo instalado en ella, va a la papelera. Ningún otro juego la usa. Puedes recuperarla de la papelera hasta que la vacíes."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sen pullo (%@) ja kaikki siihen asennettu siirtyy roskakoriin. Mikään muu peli ei käytä sitä. Voit palauttaa sen roskakorista, kunnes tyhjennät roskakorin."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sa bouteille (%@), avec tout ce qui y est installé, va dans la corbeille. Aucun autre jeu ne l’utilise. Vous pouvez la récupérer dans la corbeille tant que vous ne l’avez pas vidée."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הבקבוק שלו (%@), עם כל מה שהותקן בו, יעבור לאשפה. אף משחק אחר לא משתמש בו. אפשר להחזיר אותו מהאשפה עד שתרוקן אותה."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "इसकी बॉटल (%@), उसमें इंस्टॉल की गई हर चीज़ के साथ, ट्रैश में चली जाएगी। कोई और गेम इसका इस्तेमाल नहीं करता। जब तक आप ट्रैश खाली नहीं करते, आप इसे वापस ला सकते हैं।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Njezina boca (%@), sa svime što je u nju instalirano, ide u smeće. Nijedna druga igra je ne koristi. Možete je vratiti iz smeća dok ga ne ispraznite."
+          }
+        },
+        "ht": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boutèy li (%@), ak tout sa ki enstale ladan l, ale nan Fatra. Pa gen lòt jwèt ki sèvi avè l. Ou ka remete l soti nan Fatra a toutotan ou pa vide l."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A palackja (%@) a benne telepített mindennel együtt a Kukába kerül. Más játék nem használja. Amíg ki nem üríti a Kukát, visszaállíthatja onnan."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bottle-nya (%@), beserta semua yang terinstal di dalamnya, dipindahkan ke Tong Sampah. Tidak ada game lain yang memakainya. Anda bisa mengembalikannya dari Tong Sampah sebelum Anda mengosongkannya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La sua bottiglia (%@), con tutto ciò che vi è installato, finisce nel Cestino. Nessun altro gioco la usa. Puoi ripristinarla dal Cestino finché non lo svuoti."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボトル（%@）は、インストールされたものすべてと一緒にゴミ箱に移動します。ほかのゲームはこのボトルを使っていません。ゴミ箱を空にするまでは元に戻せます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보틀(%@)이 설치된 모든 항목과 함께 휴지통으로 이동합니다. 이 보틀을 사용하는 다른 게임은 없습니다. 휴지통을 비우기 전까지 다시 꺼낼 수 있습니다."
+          }
+        },
+        "lt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jo butelis (%@) su viskuo, kas jame įdiegta, perkeliamas į šiukšlinę. Joks kitas žaidimas jo nenaudoja. Kol neišvalysite šiukšlinės, galėsite jį atkurti."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Botolnya (%@), bersama semua yang dipasang di dalamnya, dialihkan ke Tong Sampah. Tiada permainan lain yang menggunakannya. Anda boleh memulihkannya dari Tong Sampah sehingga anda mengosongkannya."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flasken (%@), med alt som er installert i den, flyttes til papirkurven. Ingen andre spill bruker den. Du kan legge den tilbake fra papirkurven til du tømmer den."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De fles (%@), met alles wat erin is geïnstalleerd, gaat naar de prullenmand. Geen andere game gebruikt hem. Je kunt hem terugzetten tot je de prullenmand leegmaakt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jej butelka (%@) wraz ze wszystkim, co w niej zainstalowano, trafi do kosza. Żadna inna gra jej nie używa. Możesz ją przywrócić z kosza, dopóki go nie opróżnisz."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A garrafa dele (%@), com tudo o que foi instalado nela, vai para o Lixo. Nenhum outro jogo a usa. Você pode recuperá-la no Lixo até esvaziá-lo."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A respetiva garrafa (%@), com tudo o que lá foi instalado, vai para o Lixo. Nenhum outro jogo a utiliza. Pode recuperá-la do Lixo até o esvaziar."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticla sa (%@), cu tot ce e instalat în ea, ajunge în Coș. Niciun alt joc nu o folosește. O poți recupera din Coș până când îl golești."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ее бутылка (%@) со всем, что в ней установлено, будет перемещена в Корзину. Другие игры ее не используют. Пока вы не очистите Корзину, ее можно вернуть."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jej fľaša (%@) so všetkým, čo je v nej nainštalované, pôjde do koša. Žiadna iná hra ju nepoužíva. Kým kôš nevyprázdnite, môžete ju z neho vrátiť."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flaskan (%@), med allt som är installerat i den, flyttas till papperskorgen. Inget annat spel använder den. Du kan lägga tillbaka den tills du tömmer papperskorgen."
+          }
+        },
+        "tl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mapupunta sa Basurahan ang bote nito (%@), kasama ang lahat ng naka-install dito. Walang ibang larong gumagamit nito. Maibabalik mo ito mula sa Basurahan hangga't hindi mo pa ito inaalisan ng laman."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şişesi (%@), içine yüklenen her şeyle birlikte Çöp Sepeti’ne gider. Başka hiçbir oyun onu kullanmıyor. Çöp Sepeti’ni boşaltana kadar geri alabilirsiniz."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Її пляшка (%@) з усім, що в ній встановлено, буде переміщена в Смітник. Інші ігри її не використовують. Поки ви не очистите Смітник, її можна повернути."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اس کی بوتل (%@)، اس میں انسٹال ہر چیز کے ساتھ، ردی کی ٹوکری میں چلی جائے گی۔ کوئی اور گیم اسے استعمال نہیں کرتا۔ ٹوکری خالی کرنے تک آپ اسے واپس لا سکتے ہیں۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bottle của nó (%@), cùng mọi thứ đã cài trong đó, sẽ được chuyển vào Thùng rác. Không trò chơi nào khác dùng nó. Bạn có thể khôi phục từ Thùng rác cho đến khi dọn sạch Thùng rác."
+          }
+        },
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其容器（%@）連同當中安裝的所有內容會移到垃圾桶。沒有其他遊戲使用此容器。清空垃圾桶前，你仍可將其放回。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它的容器（%@）连同其中安装的所有内容会移到废纸篓。没有其他游戏使用此容器。清倒废纸篓前，你仍可将其放回。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其容器（%@）連同當中安裝的所有內容會移到垃圾桶。沒有其他遊戲使用此容器。清空垃圾桶前，你仍可將其放回。"
+          }
+        }
+      }
+    },
+    "Its folder (%@) goes to the Trash. Other games share its bottle, so the bottle stays. You can put the folder back from the Trash until you empty it.": {
+      "localizations": {
+        "am": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "አቃፊው (%@) ወደ መጣያ ይሄዳል። ሌሎች ጨዋታዎች ጠርሙሱን ስለሚጋሩ ጠርሙሱ ይቆያል። መጣያውን እስኪያጸዱ ድረስ አቃፊውን መልሰው ማምጣት ይችላሉ።"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ينتقل مجلدها (%@) إلى سلة المهملات. تشترك ألعاب أخرى في حاويتها، لذا تبقى الحاوية. يمكنك استعادة المجلد من سلة المهملات إلى أن تفرغها."
+          }
+        },
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папката ѝ (%@) отива в Кошчето. Други игри споделят бутилката ѝ, така че бутилката остава. Можете да върнете папката от Кошчето, докато не го изпразните."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La seva carpeta (%@) va a la paperera. Altres jocs comparteixen la seva ampolla, així que l'ampolla es queda. Pots recuperar la carpeta de la paperera fins que la buidis."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Její složka (%@) půjde do koše. Láhev sdílejí i jiné hry, takže zůstane. Dokud koš nevysypete, můžete složku z něj vrátit."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mappen (%@) flyttes til papirkurven. Andre spil deler flasken, så den bliver. Du kan lægge mappen tilbage fra papirkurven, indtil du tømmer den."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sein Ordner (%@) kommt in den Papierkorb. Andere Spiele teilen sich die Flasche, daher bleibt sie. Bis du den Papierkorb leerst, kannst du den Ordner daraus zurücklegen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ο φάκελός του (%@) πηγαίνει στον Κάδο. Άλλα παιχνίδια μοιράζονται τη φιάλη του, οπότε η φιάλη μένει. Μπορείτε να επαναφέρετε τον φάκελο από τον Κάδο μέχρι να τον αδειάσετε."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su carpeta (%@) va a la papelera. Otros juegos comparten su botella, así que la botella se queda. Puedes recuperar la carpeta de la papelera hasta que la vacíes."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sen kansio (%@) siirtyy roskakoriin. Muut pelit jakavat sen pullon, joten pullo jää. Voit palauttaa kansion roskakorista, kunnes tyhjennät roskakorin."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son dossier (%@) va dans la corbeille. D’autres jeux partagent sa bouteille, elle reste donc en place. Vous pouvez récupérer le dossier dans la corbeille tant que vous ne l’avez pas vidée."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התיקייה שלו (%@) תעבור לאשפה. משחקים אחרים חולקים את הבקבוק שלו, ולכן הבקבוק נשאר. אפשר להחזיר את התיקייה מהאשפה עד שתרוקן אותה."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "इसका फ़ोल्डर (%@) ट्रैश में चला जाएगा। दूसरे गेम इसकी बॉटल साझा करते हैं, इसलिए बॉटल बनी रहेगी। जब तक आप ट्रैश खाली नहीं करते, आप फ़ोल्डर वापस ला सकते हैं।"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Njezina mapa (%@) ide u smeće. Druge igre dijele njezinu bocu pa boca ostaje. Mapu možete vratiti iz smeća dok ga ne ispraznite."
+          }
+        },
+        "ht": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosye li (%@) ale nan Fatra. Lòt jwèt pataje boutèy li, kidonk boutèy la rete. Ou ka remete dosye a soti nan Fatra a toutotan ou pa vide l."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A mappája (%@) a Kukába kerül. Más játékok is használják a palackját, ezért a palack megmarad. Amíg ki nem üríti a Kukát, visszaállíthatja onnan a mappát."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder-nya (%@) dipindahkan ke Tong Sampah. Game lain berbagi bottle-nya, jadi bottle tetap ada. Anda bisa mengembalikan folder dari Tong Sampah sebelum Anda mengosongkannya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La sua cartella (%@) finisce nel Cestino. Altri giochi condividono la sua bottiglia, quindi la bottiglia resta. Puoi ripristinare la cartella dal Cestino finché non lo svuoti."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダ（%@）がゴミ箱に移動します。ほかのゲームがボトルを共有しているため、ボトルは残ります。ゴミ箱を空にするまではフォルダを元に戻せます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더(%@)가 휴지통으로 이동합니다. 다른 게임이 보틀을 함께 사용하므로 보틀은 남습니다. 휴지통을 비우기 전까지 폴더를 다시 꺼낼 수 있습니다."
+          }
+        },
+        "lt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jo aplankas (%@) perkeliamas į šiukšlinę. Kiti žaidimai naudoja tą patį butelį, todėl butelis lieka. Kol neišvalysite šiukšlinės, galėsite aplanką atkurti."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foldernya (%@) dialihkan ke Tong Sampah. Permainan lain berkongsi botolnya, jadi botol itu kekal. Anda boleh memulihkan folder dari Tong Sampah sehingga anda mengosongkannya."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mappen (%@) flyttes til papirkurven. Andre spill deler flasken, så flasken blir værende. Du kan legge mappen tilbake fra papirkurven til du tømmer den."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De map (%@) gaat naar de prullenmand. Andere games delen de fles, dus de fles blijft. Je kunt de map terugzetten tot je de prullenmand leegmaakt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jej folder (%@) trafi do kosza. Inne gry korzystają z tej samej butelki, więc butelka zostaje. Możesz przywrócić folder z kosza, dopóki go nie opróżnisz."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A pasta dele (%@) vai para o Lixo. Outros jogos compartilham a garrafa dele, então a garrafa fica. Você pode recuperar a pasta no Lixo até esvaziá-lo."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A respetiva pasta (%@) vai para o Lixo. Outros jogos partilham a garrafa, por isso a garrafa fica. Pode recuperar a pasta do Lixo até o esvaziar."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosarul său (%@) ajunge în Coș. Alte jocuri folosesc aceeași sticlă, așa că sticla rămâne. Poți recupera dosarul din Coș până când îl golești."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ее папка (%@) будет перемещена в Корзину. Бутылку используют и другие игры, поэтому она останется. Пока вы не очистите Корзину, папку можно вернуть."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jej priečinok (%@) pôjde do koša. Fľašu zdieľajú aj iné hry, takže zostane. Kým kôš nevyprázdnite, môžete priečinok z neho vrátiť."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mappen (%@) flyttas till papperskorgen. Andra spel delar flaskan, så flaskan blir kvar. Du kan lägga tillbaka mappen tills du tömmer papperskorgen."
+          }
+        },
+        "tl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mapupunta sa Basurahan ang folder nito (%@). May ibang larong kahati sa bote nito, kaya mananatili ang bote. Maibabalik mo ang folder mula sa Basurahan hangga't hindi mo pa ito inaalisan ng laman."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasörü (%@) Çöp Sepeti’ne gider. Başka oyunlar da şişesini kullandığı için şişe kalır. Çöp Sepeti’ni boşaltana kadar klasörü geri alabilirsiniz."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Її папка (%@) буде переміщена в Смітник. Пляшку використовують інші ігри, тому вона залишиться. Поки ви не очистите Смітник, папку можна повернути."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اس کا فولڈر (%@) ردی کی ٹوکری میں چلا جائے گا۔ دوسرے گیمز اس کی بوتل استعمال کرتے ہیں، اس لیے بوتل رہے گی۔ ٹوکری خالی کرنے تک آپ فولڈر واپس لا سکتے ہیں۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thư mục của nó (%@) sẽ được chuyển vào Thùng rác. Các trò chơi khác dùng chung bottle, nên bottle vẫn được giữ lại. Bạn có thể khôi phục thư mục từ Thùng rác cho đến khi dọn sạch Thùng rác."
+          }
+        },
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其資料夾（%@）會移到垃圾桶。其他遊戲共用其容器，因此容器會保留。清空垃圾桶前，你仍可將資料夾放回。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它的文件夹（%@）会移到废纸篓。其他游戏共用它的容器，因此容器会保留。清倒废纸篓前，你仍可将文件夹放回。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其資料夾（%@）會移到垃圾桶。其他遊戲共用其容器，因此容器會保留。清空垃圾桶前，你仍可將資料夾放回。"
+          }
+        }
+      }
+    },
     "Keeps background work from holding up frames.": {
       "localizations": {
         "am": {
@@ -20952,6 +21428,244 @@
           "stringUnit": {
             "state": "translated",
             "value": "更多"
+          }
+        }
+      }
+    },
+    "Move to Trash": {
+      "localizations": {
+        "am": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ወደ መጣያ ውሰድ"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نقل إلى سلة المهملات"
+          }
+        },
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Премести в Кошчето"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mou a la paperera"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout do koše"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flyt til papirkurven"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In den Papierkorb legen"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Μεταφορά στον Κάδο"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trasladar a la papelera"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siirrä roskakoriin"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Placer dans la corbeille"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העבר לאשפה"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ट्रैश में ले जाएँ"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Premjesti u smeće"
+          }
+        },
+        "ht": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mete nan Fatra"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Áthelyezés a Kukába"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pindahkan ke Tong Sampah"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sposta nel Cestino"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゴミ箱に入れる"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "휴지통으로 이동"
+          }
+        },
+        "lt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perkelti į šiukšlinę"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alih ke Tong Sampah"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flytt til papirkurven"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verplaats naar prullenmand"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś do kosza"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover para o Lixo"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover para o Lixo"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mută în Coș"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переместить в Корзину"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presunúť do koša"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flytta till papperskorgen"
+          }
+        },
+        "tl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ilipat sa Basurahan"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çöp Sepeti’ne Taşı"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перемістити в Смітник"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ردی کی ٹوکری میں منتقل کریں"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuyển vào Thùng rác"
+          }
+        },
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到垃圾桶"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到垃圾桶"
           }
         }
       }
@@ -33566,6 +34280,482 @@
           "stringUnit": {
             "state": "translated",
             "value": "這會結束遊戲容器中的所有 Windows 程式。未儲存的進度將會遺失。"
+          }
+        }
+      }
+    },
+    "Uninstall %@?": {
+      "localizations": {
+        "am": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ይራገፍ?"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هل تريد إلغاء تثبيت %@؟"
+          }
+        },
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Да се деинсталира ли %@?"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vols desinstal·lar %@?"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odinstalovat %@?"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afinstaller %@?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ deinstallieren?"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Απεγκατάσταση του %@;"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Desinstalar “%@”?"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poistetaanko pelin %@ asennus?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désinstaller « %@ » ?"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "להסיר את ההתקנה של %@?"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ को अनइंस्टॉल करें?"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deinstalirati %@?"
+          }
+        },
+        "ht": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dezenstale %@?"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eltávolítja a(z) %@ játékot?"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copot %@?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuoi disinstallare “%@”?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ をアンインストールしますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@을(를) 제거하겠습니까?"
+          }
+        },
+        "lt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pašalinti %@?"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nyahpasang %@?"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vil du avinstallere %@?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installatie van ‘%@’ verwijderen?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odinstalować %@?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desinstalar “%@”?"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desinstalar “%@”?"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dezinstalezi %@?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить игру %@?"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odinštalovať %@?"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vill du avinstallera %@?"
+          }
+        },
+        "tl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I-uninstall ang %@?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kaldırılsın mı?"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видалити гру %@?"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ کو ان انسٹال کریں؟"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gỡ cài đặt %@?"
+          }
+        },
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要解除安裝「%@」嗎？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要卸载“%@”吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要解除安裝「%@」嗎？"
+          }
+        }
+      }
+    },
+    "Uninstall…": {
+      "localizations": {
+        "am": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "አራግፍ…"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إلغاء التثبيت…"
+          }
+        },
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Деинсталиране…"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desinstal·la…"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odinstalovat…"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afinstaller…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deinstallieren …"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Απεγκατάσταση…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desinstalar…"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poista asennus…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désinstaller…"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסר התקנה…"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "अनइंस्टॉल करें…"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deinstaliraj…"
+          }
+        },
+        "ht": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dezenstale…"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eltávolítás…"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copot…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disinstalla…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アンインストール…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제거…"
+          }
+        },
+        "lt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pašalinti įdiegtą…"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nyahpasang…"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avinstaller …"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwijder installatie…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odinstaluj…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desinstalar…"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desinstalar…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dezinstalează…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить игру…"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odinštalovať…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avinstallera …"
+          }
+        },
+        "tl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I-uninstall…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaldır…"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видалити гру…"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ان انسٹال کریں…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gỡ cài đặt…"
+          }
+        },
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解除安裝⋯"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卸载…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解除安裝⋯"
           }
         }
       }

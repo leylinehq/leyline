@@ -52,10 +52,12 @@ struct GameDetailView: View {
             Button("Move to Trash", role: .destructive) { library.uninstall(game) }
         } message: {
             if let p = uninstallPlan {
-                let size = p.size.isEmpty ? "" : " (\(p.size))"
-                Text(p.wholeBottle
-                     ? "Its bottle\(size), with everything installed in it, goes to the Trash. Other games don't use it. You can put it back from the Trash until you empty it."
-                     : "Its folder\(size) goes to the Trash. Other games share its bottle, so the bottle stays. You can put the folder back from the Trash until you empty it.")
+                let size = p.size.isEmpty ? "?" : p.size
+                if p.wholeBottle {
+                    Text("Its bottle (\(size)), with everything installed in it, goes to the Trash. No other game uses it. You can put it back from the Trash until you empty it.")
+                } else {
+                    Text("Its folder (\(size)) goes to the Trash. Other games share its bottle, so the bottle stays. You can put the folder back from the Trash until you empty it.")
+                }
             }
         }
         .confirmationDialog("Force quit \(game.name)?", isPresented: $confirmForce) {
